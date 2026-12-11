@@ -82,6 +82,14 @@ def main(reset: bool) -> None:
         seed_month(db, rng, checking, card, this_month, until=today)
         for cat, cents in BUDGETS_CENTS.items():
             db.add(models.Budget(user_id=user.id, category=cat, month=this_month, limit_cents=cents))
+        for name, saved, target, monthly, months_out in [
+            ("Emergency fund", 340000, 500000, 40000, 4),
+            ("New car", 525000, 1250000, 90000, 9),
+            ("Kenya trip fund", 180000, 200000, 20000, 1),
+        ]:
+            y, m = divmod(today.month - 1 + months_out, 12)
+            db.add(models.Goal(user_id=user.id, name=name, target_cents=target, saved_cents=saved,
+                               monthly_cents=monthly, target_date=date(today.year + y, m + 1, 1)))
         db.commit()
         n = db.query(models.Transaction).count()
         print(f"Seeded user {user.id} with {n} transactions across {last_month} and {this_month}.")

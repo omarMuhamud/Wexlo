@@ -47,8 +47,10 @@ cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
+python -m scripts.seed_demo                          # optional: made-up local data (add --reset to wipe)
 uvicorn app.main:app --reload
 # API at http://localhost:8000 — docs at http://localhost:8000/docs
+pytest                                               # run the tests
 ```
 
 Frontend:
@@ -56,8 +58,10 @@ Frontend:
 cd frontend
 npm install
 npm run dev
-# App at http://localhost:5173
+# App at http://localhost:5173 — press Cmd/Ctrl+K to jump anywhere
 ```
+
+Screens: Dashboard (sample data until Plaid sync), Transactions (search, category filter, `/` and `j`/`k` keys), Budgets (pace marker, inline limit edit), Monthly report, Goals.
 
 ## Building with Claude Code
 
