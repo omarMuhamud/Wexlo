@@ -1,7 +1,11 @@
 import os
 
+from dotenv import load_dotenv
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+
+load_dotenv()  # read backend/.env (never committed)
 
 # SQLite for local dev; set DATABASE_URL to Postgres in production.
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./finance.db")

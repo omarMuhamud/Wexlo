@@ -61,3 +61,14 @@ def test_create_goal_unknown_user_is_404(client):
         },
     )
     assert r.status_code == 404
+
+
+def test_money_helpers_use_integer_math():
+    from app.routers.goals import dollars_to_cents, split_evenly_cents
+
+    assert dollars_to_cents(0.1 + 0.2) == 30
+    assert dollars_to_cents(19.99) == 1999
+    assert dollars_to_cents(1234.565) == 123457
+    assert split_evenly_cents(1000, 3) == 333
+    assert split_evenly_cents(1001, 2) == 501
+    assert split_evenly_cents(1250000, 1) == 1250000
