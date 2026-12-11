@@ -1,0 +1,43 @@
+/** Thin fetch wrapper for the FastAPI backend (proxied at /api by Vite). */
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`${res.status} ${text || res.statusText}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export type Transaction = {
+  id: number;
+  account_id: number;
+  account_name: string | null;
+  amount: number;
+  category: string | null;
+  merchant: string | null;
+  date: string;
+  description: string | null;
+};
+
+export type BudgetStatus = {
+  id: number;
+  user_id: number;
+  category: string;
+  month: string;
+  limit_amount: number;
+  spent_amount: number;
+};
+
+export type CategoryTotal = { category: string; spent_amount: number; previous_amount: number };
+
+export type MonthlyReport = {
+  month: string;
+  income_amount: number;
+  spent_amount: number;
+  previous_spent_amount: number;
+  categories: CategoryTotal[];
+  transaction_count: number;
+};
