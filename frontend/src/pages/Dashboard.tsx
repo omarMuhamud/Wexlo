@@ -1,12 +1,15 @@
 import { ArrowUpRight, Calculator, ChevronDown, Sparkles, Target, TrendingUp, Wallet } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { BankConnect } from "../components/BankConnect";
 import { Glass } from "../components/Glass";
 import { GoalRing } from "../components/GoalRing";
 import { CountUpMoney } from "../components/Money";
 import { MoneyFlow } from "../components/MoneyFlow";
 import { categoryLabel } from "../lib/categories";
-import { fmt } from "../lib/money";
+import type { Account } from "../lib/api";
+import { fmt, toCents } from "../lib/money";
+import { DEMO_USER_ID, useApi } from "../lib/useApi";
 import { computeDashboard, SAMPLE_ACCOUNTS, SAMPLE_GOALS } from "../lib/sample";
 
 function greeting(d = new Date()) {
@@ -72,15 +75,26 @@ function Briefing({ data }: { data: ReturnType<typeof computeDashboard> }) {
 export default function Dashboard() {
   const data = computeDashboard();
   const changeUp = data.netChange - data.month.netChangeLastMonth;
+  const { data: apiAccounts, reload } = useApi<Account[]>(`/accounts/?user_id=${DEMO_USER_ID}`);
+  // Once a sandbox bank is linked, balances come from real (sandbox) accounts.
+  const linked = (apiAccounts ?? []).filter((a) => a.linked);
+  const live = linked.length > 0;
+  const accounts = live
+    ? linked.map((a) => ({ name: a.name, type: a.type, balance: toCents(a.balance) }))
+    : SAMPLE_ACCOUNTS;
+  const netWorth = accounts.reduce((s, a) => s + a.balance, 0);
+  const investments = accounts.filter((a) => a.type === "investment").reduce((s, a) => s + a.balance, 0);
 
   return (
     <div className="space-y-6">
       <Briefing data={data} />
+      <BankConnect onSynced={reload} />
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Glass className="rise lg:col-span-3 md:p-8" style={{ ["--i" as string]: 1 }}>
-          <div className="flex items-center gap-2 text-sm text-muted"><Wallet className="h-4 w-4" /> Net worth</div>
-          <CountUpMoney cents={data.netWorth} whole className="mt-2 block font-display text-5xl font-bold tracking-tight tabular-nums md:text-[64px] md:leading-none" />
+          <div className="flex items-center gap-2 text-sm text-muted"><Wallet className="h-4 w-4" /> Net worth
+            {live && <span className="rounded-full bg-teal/15 px-2 py-0.5 text-[11px] font-medium text-teal">live · sandbox</span>}</div>
+          <CountUpMoney key={netWorth} cents={netWorth} whole className="mt-2 block font-display text-5xl font-bold tracking-tight tabular-nums md:text-[64px] md:leading-none" />
           <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
             <span className="flex items-center gap-1 rounded-full bg-lime/15 px-2.5 py-1 font-semibold text-lime">
               <ArrowUpRight className="h-3.5 w-3.5" /> {fmt(data.netChange, { whole: true, sign: true })} this month
@@ -100,13 +114,13 @@ export default function Dashboard() {
         <div className="grid gap-6 lg:col-span-2">
           <Glass tilt className="rise" style={{ ["--i" as string]: 2 }}>
             <div className="flex items-center gap-2 text-sm text-muted"><TrendingUp className="h-4 w-4" /> Investments</div>
-            <CountUpMoney cents={data.investments} whole className="mt-2 block font-display text-4xl font-bold tabular-nums" />
+            <CountUpMoney key={investments} cents={investments} whole className="mt-2 block font-display text-4xl font-bold tabular-nums" />
             <p className="mt-2 text-sm text-muted">{fmt(data.month.invested, { whole: true })} added this month.</p>
           </Glass>
           <Glass tilt className="rise" style={{ ["--i" as string]: 3 }}>
-            <div className="text-sm text-muted">Accounts</div>
+            <div className="text-sm text-muted">Accounts{!live && " · sample"}</div>
             <ul className="mt-3 space-y-2.5">
-              {SAMPLE_ACCOUNTS.map((a) => (
+              {accounts.map((a) => (
                 <li key={a.name} className="flex items-center justify-between text-sm">
                   <span className="text-ink/90">{a.name}</span>
                   <span className={`tabular-nums font-medium ${a.balance < 0 ? "text-coral" : "text-ink"}`}>{fmt(a.balance)}</span>
@@ -139,7 +153,7 @@ export default function Dashboard() {
       </Glass>
 
       <p className="text-center text-xs text-muted/70">
-        Dashboard uses sample data until your sandbox bank is linked. Press <kbd className="kbd">⌘</kbd> <kbd className="kbd">K</kbd> to jump anywhere.
+        {live ? "Balances are live from your sandbox bank; the briefing and money flow still use sample data." : "Dashboard uses sample data until your sandbox bank is linked."} Press <kbd className="kbd">⌘</kbd> <kbd className="kbd">K</kbd> to jump anywhere.
       </p>
     </div>
   );

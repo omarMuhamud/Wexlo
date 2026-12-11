@@ -41,3 +41,7 @@ export type MonthlyReport = {
   categories: CategoryTotal[];
   transaction_count: number;
 };
+
+export type Account = { id: number; name: string; type: string; balance: number; linked: boolean };
+export type PlaidItemStatus = { id: number; institution_name: string | null; last_synced_at: string | null; accounts: number };
+export type SyncResult = { items: number; accounts: number; added: number; modified: number; removed: number };

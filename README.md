@@ -63,6 +63,18 @@ npm run dev
 
 Screens: Dashboard (sample data until Plaid sync), Transactions (search, category filter, `/` and `j`/`k` keys), Budgets (pace marker, inline limit edit), Monthly report, Goals.
 
+## Plaid sandbox (bank data)
+
+1. Put your **sandbox** keys in `backend/.env` (never commit it): `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=sandbox`.
+   Also set `SECRET_KEY` to a long random string — it encrypts stored Plaid access tokens.
+2. Start fresh with just a user: `python -m scripts.seed_demo --reset --user-only`, then restart the API.
+3. Quick check without the UI (links First Platypus Bank and imports its transactions):
+   `curl -X POST localhost:8000/api/plaid/sandbox-link -H 'content-type: application/json' -d '{"user_id":1}'`
+4. Or in the app: Dashboard → **Connect bank** → pick a bank → log in with `user_good` / `pass_good`.
+5. **Sync now** pulls new transactions (Plaid's sandbox can take a minute to have them ready after linking).
+
+Only `PLAID_ENV=sandbox` is accepted; production needs a human sign-off at M4.
+
 ## Building with Claude Code
 
 ```bash

@@ -130,3 +130,10 @@ def test_production_env_refused(client, user, monkeypatch):
     monkeypatch.setenv("PLAID_ENV", "production")
     r = client.post("/api/plaid/link-token", json={"user_id": user.id})
     assert r.status_code == 503
+
+
+def test_accounts_endpoint_after_link(client, user, fake):
+    client.post("/api/plaid/exchange", json={"user_id": user.id, "public_token": "public-x"})
+    accts = client.get("/api/accounts/", params={"user_id": user.id}).json()
+    assert {a["type"]: a["balance"] for a in accts} == {"checking": 110.0, "credit": -410.55}
+    assert all(a["linked"] for a in accts)
