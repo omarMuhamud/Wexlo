@@ -101,3 +101,19 @@ class InvestmentHolding(Base):
     cost_basis_cents = Column(Integer, nullable=False)
     current_value_cents = Column(Integer, nullable=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class PlaidItem(Base):
+    """One linked bank login (a Plaid "Item"). The access token is stored
+    encrypted (see app/crypto.py) and never leaves the backend."""
+
+    __tablename__ = "plaid_items"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    item_id = Column(String, nullable=False, unique=True)
+    access_token_encrypted = Column(Text, nullable=False)
+    institution_name = Column(String, nullable=True)
+    transactions_cursor = Column(Text, nullable=True)  # /transactions/sync cursor
+    last_synced_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())

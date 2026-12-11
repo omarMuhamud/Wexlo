@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, engine
-from app.routers import budgets, goals, reports, transactions
+from app.routers import budgets, goals, plaid, reports, transactions
 
 # Create tables on startup (dev only — Alembic migrations take over later)
 Base.metadata.create_all(bind=engine)
@@ -21,6 +21,7 @@ app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
 app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"])
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
+app.include_router(plaid.router, prefix="/api/plaid", tags=["plaid"])
 
 
 @app.get("/api/health")

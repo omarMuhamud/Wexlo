@@ -2,6 +2,7 @@
 
 Fake data only, for building the UI before Plaid sandbox sync lands.
 Run from backend/:  python -m scripts.seed_demo        (add --reset to wipe first)
+                    python -m scripts.seed_demo --reset --user-only   (just the user, for a Plaid-only run)
 """
 
 import random
@@ -54,12 +55,12 @@ def seed_month(db, rng, checking, card, month: str, until: date):
                                       date=on(rng.randint(0, days - 1)), merchant=name, category=cat))
 
 
-def main(reset: bool) -> None:
+def main(reset: bool, user_only: bool = False) -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         if reset:
-            for m in (models.Transaction, models.Budget, models.Goal, models.Account, models.InvestmentHolding, models.User):
+            for m in (models.Transaction, models.Budget, models.Goal, models.PlaidItem, models.Account, models.InvestmentHolding, models.User):
                 db.query(m).delete()
             db.commit()
         if db.query(models.User).count():
@@ -69,6 +70,10 @@ def main(reset: bool) -> None:
         user = models.User(email="demo@wexlo.local", name="Omar")
         db.add(user)
         db.flush()
+        if user_only:
+            db.commit()
+            print(f"Created user {user.id} with no data. Link a sandbox bank from the app.")
+            return
         checking = models.Account(user_id=user.id, name="Everyday checking", type="checking", balance_cents=421240)
         card = models.Account(user_id=user.id, name="Credit card", type="credit", balance_cents=-354240)
         db.add_all([checking, card,
@@ -98,4 +103,4 @@ def main(reset: bool) -> None:
 
 
 if __name__ == "__main__":
-    main(reset="--reset" in sys.argv)
+    main(reset="--reset" in sys.argv, user_only="--user-only" in sys.argv)
