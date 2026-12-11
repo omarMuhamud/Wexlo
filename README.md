@@ -1,0 +1,89 @@
+# Wexlo — Finance App
+
+**Wexlo — your money, in motion.**
+
+**Vision:** a finance app that doesn't just show where your money went — it works your money toward your goals, like a personal accountant that never sleeps. Phase 2 tunes the same brain into a business finance engine, taxes included.
+
+**Status:** M0 — Foundations (Dec 2026). Fast track: MVP by Feb 28, 2027.
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Python + FastAPI, SQLAlchemy, PostgreSQL (SQLite for local dev) |
+| Frontend | React + TypeScript + Vite + Tailwind CSS |
+| AI (product) | Open-source model (Llama/Mistral/Qwen) via Ollama / Hugging Face, RAG over user data |
+| AI (building) | **Claude Code** (Pro $20/mo) — heavy building; Spark — scaffolding + review; GitHub Copilot Student (free) — autocomplete |
+| Bank data | Plaid (sandbox now, production at M4) |
+| Design | "Midnight Ledger" — dark-first, immersive, see `../files/design-direction.md` |
+
+## Project layout
+
+```
+finance-app/
+├── backend/                 # FastAPI API
+│   ├── app/
+│   │   ├── main.py          # app entry, CORS, routers
+│   │   ├── database.py      # engine + session
+│   │   ├── models.py        # data model (User, Account, Transaction, Goal, Budget, Investment)
+│   │   ├── schemas.py       # Pydantic request/response shapes
+│   │   └── routers/         # API endpoints, one file per resource
+│   ├── requirements.txt
+│   └── .env.example         # copy to .env, fill in keys (never commit .env)
+└── frontend/                # React + Vite + Tailwind
+    ├── src/
+    │   ├── App.tsx          # dashboard shell (mock data for now)
+    │   └── index.css        # design tokens (Midnight Ledger palette)
+    ├── index.html
+    ├── package.json
+    └── vite.config.ts
+```
+
+## Run it locally
+
+Backend:
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+# API at http://localhost:8000 — docs at http://localhost:8000/docs
+```
+
+Frontend:
+```bash
+cd frontend
+npm install
+npm run dev
+# App at http://localhost:5173
+```
+
+## Building with Claude Code
+
+```bash
+npm install -g @anthropic-ai/claude-code   # once
+cd finance-app
+claude                                       # sign in with Claude Pro
+```
+
+Work in small, scoped prompts — one feature at a time, then review the diff before moving on:
+- "Build the transactions list endpoint with pagination and filters, following the goals router pattern."
+- "Add the goal engine: given a goal's target amount and date, compute the monthly contribution, and re-compute it when a transaction is added."
+- "Build the dashboard hero component from the design direction: net worth, count-up animation, glass cards."
+
+Rules for AI-written code (non-negotiable in a finance app):
+1. Never commit secrets — `.env` is gitignored; keys go in `.env` only.
+2. Never move real money or call Plaid production without a human approving.
+3. Every AI change gets reviewed in the diff before it ships.
+4. Tests for anything that touches money math.
+
+## Milestones (fast track)
+
+- M0 Foundations — Dec 10–31, 2026 (this scaffold)
+- M1 Budgeting + tracking — Jan 1–20, 2027
+- M2 Goal engine — Jan 20–Feb 7, 2027
+- M3 AI accountant v1 — Feb 7–21, 2027
+- M4 MVP launch, 10 test users — Feb 21–28, 2027
+
+Full plan: `../files/finance-app-project-plan.md`
