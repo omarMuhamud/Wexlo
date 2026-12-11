@@ -1,0 +1,54 @@
+"""Monthly report: income, spending, and spending by category vs last month."""
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app import models, schemas
+from app.database import get_db
+from app.money import cents_to_dollars, month_bounds, previous_month
+from app.routers.budgets import spent_by_category_cents
+
+router = APIRouter()
+
+
+@router.get("/monthly", response_model=schemas.MonthlyReport)
+def monthly_report(
+    user_id: int,
+    month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    db: Session = Depends(get_db),
+):
+    start, end = month_bounds(month)
+    base = (
+        db.query(models.Transaction)
+        .join(models.Account)
+        .filter(models.Account.user_id == user_id, models.Transaction.date.between(start, end))
+    )
+    income_cents = int(
+        base.filter(models.Transaction.amount_cents > 0)
+        .with_entities(func.coalesce(func.sum(models.Transaction.amount_cents), 0))
+        .scalar()
+    )
+    count = base.count()
+
+    current = spent_by_category_cents(db, user_id, month)
+    previous = spent_by_category_cents(db, user_id, previous_month(month))
+    categories = sorted(
+        (
+            schemas.CategoryTotal(
+                category=cat,
+                spent_amount=cents_to_dollars(current.get(cat, 0)),
+                previous_amount=cents_to_dollars(previous.get(cat, 0)),
+            )
+            for cat in set(current) | set(previous)
+        ),
+        key=lambda c: (-c.spent_amount, c.category),
+    )
+    return schemas.MonthlyReport(
+        month=month,
+        income_amount=cents_to_dollars(income_cents),
+        spent_amount=cents_to_dollars(sum(current.values())),
+        previous_spent_amount=cents_to_dollars(sum(previous.values())),
+        transaction_count=count,
+        categories=categories,
+    )

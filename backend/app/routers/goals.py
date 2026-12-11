@@ -5,20 +5,15 @@ goal engine (M2); until then it is target / months remaining.
 """
 
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
+from app.money import dollars_to_cents
 
 router = APIRouter()
-
-
-def dollars_to_cents(amount: float) -> int:
-    """Convert an API dollar amount to integer cents without float math."""
-    return int((Decimal(str(amount)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def split_evenly_cents(total_cents: int, months: int) -> int:

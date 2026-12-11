@@ -3,7 +3,7 @@ the database stores integer cents. Conversion happens in the routers."""
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GoalCreate(BaseModel):
@@ -37,3 +37,51 @@ class TransactionRead(BaseModel):
     merchant: str | None
     date: date
     description: str | None
+
+
+class TransactionCreate(BaseModel):
+    account_id: int
+    amount: float  # dollars; negative = money out
+    date: date
+    merchant: str | None = None
+    category: str | None = None
+    description: str | None = None
+
+
+class TransactionWithAccount(TransactionRead):
+    account_name: str | None = None
+
+
+class BudgetCreate(BaseModel):
+    user_id: int
+    category: str
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    limit_amount: float = Field(gt=0)
+
+
+class BudgetUpdate(BaseModel):
+    limit_amount: float = Field(gt=0)
+
+
+class BudgetRead(BaseModel):
+    id: int
+    user_id: int
+    category: str
+    month: str
+    limit_amount: float
+    spent_amount: float  # money out in this category this month, as a positive number
+
+
+class CategoryTotal(BaseModel):
+    category: str
+    spent_amount: float
+    previous_amount: float
+
+
+class MonthlyReport(BaseModel):
+    month: str
+    income_amount: float
+    spent_amount: float
+    previous_spent_amount: float
+    transaction_count: int
+    categories: list[CategoryTotal]

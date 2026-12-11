@@ -46,3 +46,12 @@ def user(db_session):
     db_session.commit()
     db_session.refresh(u)
     return u
+
+
+@pytest.fixture
+def account(db_session, user):
+    a = models.Account(user_id=user.id, name="Checking", type="checking", balance_cents=0)
+    db_session.add(a)
+    db_session.commit()
+    db_session.refresh(a)
+    return a

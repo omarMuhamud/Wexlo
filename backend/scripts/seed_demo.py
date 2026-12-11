@@ -1,0 +1,93 @@
+"""Seed a local demo user with two months of made-up transactions and budgets.
+
+Fake data only, for building the UI before Plaid sandbox sync lands.
+Run from backend/:  python -m scripts.seed_demo        (add --reset to wipe first)
+"""
+
+import random
+import sys
+from datetime import date, timedelta
+
+from app import models
+from app.database import Base, SessionLocal, engine
+from app.money import month_bounds
+
+MERCHANTS = {
+    "dining": [("Blue Bottle Coffee", 450, 900), ("Sweetgreen", 1200, 1800), ("Nobu", 6000, 14000), ("Chipotle", 1000, 1600)],
+    "groceries": [("Whole Foods", 4000, 12000), ("Trader Joe's", 2500, 8000)],
+    "transport": [("Uber", 1200, 3500), ("Shell", 3500, 6000), ("Metro card", 3300, 3300)],
+    "subscriptions": [("Netflix", 1549, 1549), ("Spotify", 1199, 1199), ("iCloud", 299, 299)],
+    "shopping": [("Amazon", 1500, 9000), ("Uniqlo", 3000, 8000)],
+    "utilities": [("Con Edison", 7000, 11000), ("Verizon", 6500, 6500)],
+    "entertainment": [("AMC Theatres", 1800, 3600), ("Steam", 999, 5999)],
+    "rent": [("Rent — Parkside Apts", 145000, 145000)],
+}
+VISITS_PER_MONTH = {"dining": 10, "groceries": 6, "transport": 8, "shopping": 3, "entertainment": 2}
+BUDGETS_CENTS = {"dining": 30000, "groceries": 40000, "transport": 15000, "subscriptions": 3500,
+                 "shopping": 20000, "utilities": 20000, "entertainment": 6000, "rent": 145000}
+
+
+def month_str(d: date) -> str:
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def seed_month(db, rng, checking, card, month: str, until: date):
+    start, end = month_bounds(month)
+    end = min(end, until)
+    days = (end - start).days + 1
+
+    def on(day: int) -> date:
+        return start + timedelta(days=min(day, days - 1))
+
+    db.add(models.Transaction(account_id=checking.id, amount_cents=420000, date=on(0), merchant="Acme Payroll", category="income"))
+    if days > 14:
+        db.add(models.Transaction(account_id=checking.id, amount_cents=420000, date=on(14), merchant="Acme Payroll", category="income"))
+    db.add(models.Transaction(account_id=checking.id, amount_cents=-145000, date=on(0), merchant="Rent — Parkside Apts", category="rent"))
+    for name, cents, _ in MERCHANTS["subscriptions"]:
+        db.add(models.Transaction(account_id=card.id, amount_cents=-cents, date=on(rng.randint(0, days - 1)), merchant=name, category="subscriptions"))
+    for name, lo, hi in MERCHANTS["utilities"]:
+        db.add(models.Transaction(account_id=checking.id, amount_cents=-rng.randint(lo, hi), date=on(rng.randint(3, 20)), merchant=name, category="utilities"))
+    for cat, n in VISITS_PER_MONTH.items():
+        for _ in range(round(n * days / 30)):
+            name, lo, hi = rng.choice(MERCHANTS[cat])
+            db.add(models.Transaction(account_id=card.id, amount_cents=-rng.randint(lo, hi),
+                                      date=on(rng.randint(0, days - 1)), merchant=name, category=cat))
+
+
+def main(reset: bool) -> None:
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        if reset:
+            for m in (models.Transaction, models.Budget, models.Goal, models.Account, models.InvestmentHolding, models.User):
+                db.query(m).delete()
+            db.commit()
+        if db.query(models.User).count():
+            print("Database already has users; run with --reset to reseed.")
+            return
+        rng = random.Random(42)
+        user = models.User(email="demo@wexlo.local", name="Omar")
+        db.add(user)
+        db.flush()
+        checking = models.Account(user_id=user.id, name="Everyday checking", type="checking", balance_cents=421240)
+        card = models.Account(user_id=user.id, name="Credit card", type="credit", balance_cents=-354240)
+        db.add_all([checking, card,
+                    models.Account(user_id=user.id, name="High-yield savings", type="savings", balance_cents=695000)])
+        db.flush()
+
+        today = date.today()
+        this_month = month_str(today)
+        last_month = month_str(today.replace(day=1) - timedelta(days=1))
+        seed_month(db, rng, checking, card, last_month, until=today)
+        seed_month(db, rng, checking, card, this_month, until=today)
+        for cat, cents in BUDGETS_CENTS.items():
+            db.add(models.Budget(user_id=user.id, category=cat, month=this_month, limit_cents=cents))
+        db.commit()
+        n = db.query(models.Transaction).count()
+        print(f"Seeded user {user.id} with {n} transactions across {last_month} and {this_month}.")
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main(reset="--reset" in sys.argv)
