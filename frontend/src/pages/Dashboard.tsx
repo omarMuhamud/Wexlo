@@ -10,7 +10,8 @@ import type { Account, BudgetStatus, MonthlyReport } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
 import { type Cents, currentMonth, fmt, monthsToGo, pct, shiftMonth, toCents } from "../lib/money";
 import { computeDashboard, SAMPLE_ACCOUNTS, SAMPLE_GOALS } from "../lib/sample";
-import { DEMO_USER_ID, useApi } from "../lib/useApi";
+import { useAuth } from "../lib/auth";
+import { useApi } from "../lib/useApi";
 
 type MathBlock = { title: string; rows: { label: string; cents: Cents; strong?: boolean; sign?: boolean }[] };
 type GoalView = { name: string; saved: Cents; target: Cents; pct: number; tone: string; detail: ReactNode };
@@ -38,7 +39,7 @@ function greeting(d = new Date()) {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-function sampleView(): View {
+function sampleView(name: string): View {
   const d = computeDashboard();
   const top = d.overBudget[0];
   const ahead = d.aheadOfPlan >= 0;
@@ -46,7 +47,7 @@ function sampleView(): View {
     live: false,
     headline: (
       <>
-        {greeting()}, Omar. You've put{" "}
+        {greeting()}, {name}. You've put{" "}
         <span className={ahead ? "text-lime" : "text-coral"}>{fmt(Math.abs(d.aheadOfPlan), { whole: true })} {ahead ? "more" : "less"}</span>{" "}
         toward your goals than planned this month.
       </>
@@ -87,7 +88,7 @@ function sampleView(): View {
 
 type ApiGoal = { id: number; name: string; target_amount: number; saved_amount: number; monthly_amount: number | null };
 
-function liveView(accounts: Account[], rep: MonthlyReport, prev: MonthlyReport | null, budgets: BudgetStatus[], goals: ApiGoal[]): View {
+function liveView(name: string, accounts: Account[], rep: MonthlyReport, prev: MonthlyReport | null, budgets: BudgetStatus[], goals: ApiGoal[]): View {
   const income = toCents(rep.income_amount);
   const spent = toCents(rep.spent_amount);
   const kept = income - spent;
@@ -130,12 +131,12 @@ function liveView(accounts: Account[], rep: MonthlyReport, prev: MonthlyReport |
 
   const headline = income > 0 ? (
     <>
-      {greeting()}, Omar. You've kept{" "}
+      {greeting()}, {name}. You've kept{" "}
       <span className={kept >= 0 ? "text-lime" : "text-coral"}>{fmt(kept, { whole: true })}</span>{" "}
       of the {fmt(income, { whole: true })} that came in this month{kept >= 0 ? <> ({pct(kept, income)}%)</> : null}.
     </>
   ) : (
-    <>{greeting()}, Omar. You've spent <span className="text-lime">{fmt(spent, { whole: true })}</span> so far this month, and no income has landed yet.</>
+    <>{greeting()}, {name}. You've spent <span className="text-lime">{fmt(spent, { whole: true })}</span> so far this month, and no income has landed yet.</>
   );
 
   // Flow: income splits into the top spending categories, other spending, and what was kept.
@@ -214,15 +215,16 @@ function Briefing({ v }: { v: View }) {
 }
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const firstName = (user?.name ?? "there").split(" ")[0];
   const month = currentMonth();
-  const { data: apiAccounts, reload: reloadAccounts } = useApi<Account[]>(`/accounts/?user_id=${DEMO_USER_ID}`);
+  const { data: apiAccounts, reload: reloadAccounts } = useApi<Account[]>("/accounts/");
   const linked = (apiAccounts ?? []).filter((a) => a.linked);
   const live = linked.length > 0;
-  const q = live ? `user_id=${DEMO_USER_ID}` : null;
-  const rep = useApi<MonthlyReport>(q && `/reports/monthly?${q}&month=${month}`);
-  const prev = useApi<MonthlyReport>(q && `/reports/monthly?${q}&month=${shiftMonth(month, -1)}`);
-  const budgets = useApi<BudgetStatus[]>(q && `/budgets/?${q}&month=${month}`);
-  const goals = useApi<ApiGoal[]>(q && "/goals/");
+  const rep = useApi<MonthlyReport>(live ? `/reports/monthly?month=${month}` : null);
+  const prev = useApi<MonthlyReport>(live ? `/reports/monthly?month=${shiftMonth(month, -1)}` : null);
+  const budgets = useApi<BudgetStatus[]>(live ? `/budgets/?month=${month}` : null);
+  const goals = useApi<ApiGoal[]>(live ? "/goals/" : null);
 
   function reloadAll() {
     reloadAccounts();
@@ -232,8 +234,8 @@ export default function Dashboard() {
   }
 
   const v: View = live && rep.data
-    ? liveView(linked, rep.data, prev.data, budgets.data ?? [], goals.data ?? [])
-    : sampleView();
+    ? liveView(firstName, linked, rep.data, prev.data, budgets.data ?? [], goals.data ?? [])
+    : sampleView(firstName);
   const diff = v.netChangePrev != null ? v.netChange - v.netChangePrev : null;
   const up = v.netChange >= 0;
 

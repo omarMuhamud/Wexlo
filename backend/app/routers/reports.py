@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
+from app.security import current_user
 from app.money import cents_to_dollars, month_bounds, previous_month
 from app.routers.budgets import NON_SPENDING, spent_by_category_cents
 
@@ -14,10 +15,11 @@ router = APIRouter()
 
 @router.get("/monthly", response_model=schemas.MonthlyReport)
 def monthly_report(
-    user_id: int,
     month: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     db: Session = Depends(get_db),
+    user: models.User = Depends(current_user),
 ):
+    user_id = user.id
     start, end = month_bounds(month)
     base = (
         db.query(models.Transaction)

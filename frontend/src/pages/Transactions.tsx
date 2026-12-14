@@ -8,7 +8,7 @@ import { Skeleton } from "../components/Skeleton";
 import type { Transaction } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
 import { type Cents, currentMonth, fmt, toCents } from "../lib/money";
-import { DEMO_USER_ID, useApi } from "../lib/useApi";
+import { useApi } from "../lib/useApi";
 
 function dayLabel(iso: string) {
   const d = new Date(`${iso}T00:00:00`);
@@ -46,11 +46,11 @@ export default function Transactions() {
   }, [q]);
   useEffect(() => setQ(urlQ), [urlQ]);
 
-  const qs = new URLSearchParams({ user_id: String(DEMO_USER_ID), month });
+  const qs = new URLSearchParams({ month });
   if (category) qs.set("category", category);
   if (urlQ) qs.set("q", urlQ);
   const { data, error, loading, reload } = useApi<Transaction[]>(`/transactions/?${qs}`);
-  const { data: cats } = useApi<string[]>(`/transactions/categories?user_id=${DEMO_USER_ID}`);
+  const { data: cats } = useApi<string[]>("/transactions/categories");
 
   const rows = data ?? [];
   const totals = useMemo(() => {

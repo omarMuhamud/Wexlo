@@ -9,7 +9,7 @@ import { Skeleton } from "../components/Skeleton";
 import { api, type BudgetStatus } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
 import { type Cents, currentMonth, fmt, monthLabel, pct, shiftMonth, toCents } from "../lib/money";
-import { DEMO_USER_ID, useApi } from "../lib/useApi";
+import { useApi } from "../lib/useApi";
 
 /** How far through the month we are, 0–100. Past months are 100. */
 function monthPace(month: string): { pace: number; daysLeft: number } {
@@ -71,7 +71,7 @@ function LimitEditor({ b, onSaved }: { b: BudgetStatus; onSaved: () => void }) {
 }
 
 function AddBudget({ month, taken, onDone }: { month: string; taken: Set<string>; onDone: () => void }) {
-  const { data: cats } = useApi<string[]>(`/transactions/categories?user_id=${DEMO_USER_ID}`);
+  const { data: cats } = useApi<string[]>("/transactions/categories");
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +88,7 @@ function AddBudget({ month, taken, onDone }: { month: string; taken: Set<string>
     try {
       await api("/budgets/", {
         method: "POST",
-        body: JSON.stringify({ user_id: DEMO_USER_ID, category: category.trim(), month, limit_amount: n }),
+        body: JSON.stringify({ category: category.trim(), month, limit_amount: n }),
       });
       setCategory("");
       setAmount("");
@@ -141,7 +141,7 @@ function AddBudget({ month, taken, onDone }: { month: string; taken: Set<string>
 export default function Budgets() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? currentMonth();
-  const { data, error, loading, reload } = useApi<BudgetStatus[]>(`/budgets/?user_id=${DEMO_USER_ID}&month=${month}`);
+  const { data, error, loading, reload } = useApi<BudgetStatus[]>(`/budgets/?month=${month}`);
   const { pace, daysLeft } = monthPace(month);
   const [adding, setAdding] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -150,7 +150,7 @@ export default function Budgets() {
   async function copyLast() {
     setCopying(true);
     try {
-      await api("/budgets/copy", { method: "POST", body: JSON.stringify({ user_id: DEMO_USER_ID, from_month: prevMonth, to_month: month }) });
+      await api("/budgets/copy", { method: "POST", body: JSON.stringify({ from_month: prevMonth, to_month: month }) });
       reload();
     } finally {
       setCopying(false);

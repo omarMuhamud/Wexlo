@@ -13,6 +13,7 @@ from app.crypto import encrypt
 from app.database import get_db
 from app.plaid_client import get_plaid_client, plaid_env
 from app.plaid_sync import sync_item
+from app.security import current_user
 
 router = APIRouter()
 
@@ -20,12 +21,7 @@ router = APIRouter()
 SANDBOX_INSTITUTION = "ins_109508"
 
 
-class UserRef(BaseModel):
-    user_id: int
-
-
 class ExchangeIn(BaseModel):
-    user_id: int
     public_token: str
     institution_name: str | None = None
 
@@ -45,13 +41,6 @@ class ItemStatus(BaseModel):
     accounts: int
 
 
-def _require_user(db: Session, user_id: int) -> models.User:
-    user = db.get(models.User, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found (run: python -m scripts.seed_demo --user-only)")
-    return user
-
-
 def _plaid_error(e: Exception) -> HTTPException:
     body = getattr(e, "body", None) or str(e)
     return HTTPException(status_code=502, detail=f"Plaid error: {body}")
@@ -67,6 +56,8 @@ def _link_and_sync(db: Session, client, user_id: int, public_token: str, institu
     except Exception as e:  # plaid ApiException
         raise _plaid_error(e)
     item = db.query(models.PlaidItem).filter_by(item_id=resp["item_id"]).first()
+    if item is not None and item.user_id != user_id:
+        raise HTTPException(status_code=409, detail="This bank login is linked to another account")
     if item is None:
         item = models.PlaidItem(user_id=user_id, item_id=resp["item_id"], access_token_encrypted="")
         db.add(item)
@@ -81,15 +72,14 @@ def _link_and_sync(db: Session, client, user_id: int, public_token: str, institu
 
 
 @router.post("/link-token")
-def create_link_token(body: UserRef, db: Session = Depends(get_db), client=Depends(get_plaid_client)):
+def create_link_token(user: models.User = Depends(current_user), client=Depends(get_plaid_client)):
     from plaid.legacy.model.country_code import CountryCode
     from plaid.legacy.model.link_token_create_request import LinkTokenCreateRequest
     from plaid.legacy.model.link_token_create_request_user import LinkTokenCreateRequestUser
     from plaid.legacy.model.products import Products
 
-    _require_user(db, body.user_id)
     req = LinkTokenCreateRequest(
-        user=LinkTokenCreateRequestUser(client_user_id=f"wexlo-user-{body.user_id}"),
+        user=LinkTokenCreateRequestUser(client_user_id=f"wexlo-user-{user.id}"),
         client_name="Wexlo",
         products=[Products("transactions")],
         country_codes=[CountryCode("US")],
@@ -103,32 +93,32 @@ def create_link_token(body: UserRef, db: Session = Depends(get_db), client=Depen
 
 
 @router.post("/exchange", response_model=SyncResult)
-def exchange_public_token(body: ExchangeIn, db: Session = Depends(get_db), client=Depends(get_plaid_client)):
-    _require_user(db, body.user_id)
-    return _link_and_sync(db, client, body.user_id, body.public_token, body.institution_name)
+def exchange_public_token(
+    body: ExchangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user), client=Depends(get_plaid_client)
+):
+    return _link_and_sync(db, client, user.id, body.public_token, body.institution_name)
 
 
 @router.post("/sandbox-link", response_model=SyncResult)
-def sandbox_link(body: UserRef, db: Session = Depends(get_db), client=Depends(get_plaid_client)):
+def sandbox_link(db: Session = Depends(get_db), user: models.User = Depends(current_user), client=Depends(get_plaid_client)):
     """Sandbox only: link First Platypus Bank without the Link UI (for testing)."""
     from plaid.legacy.model.products import Products
     from plaid.legacy.model.sandbox_public_token_create_request import SandboxPublicTokenCreateRequest
 
     if plaid_env() != "sandbox":
         raise HTTPException(status_code=403, detail="sandbox-link only works with PLAID_ENV=sandbox")
-    _require_user(db, body.user_id)
     try:
         resp = client.sandbox_public_token_create(
             SandboxPublicTokenCreateRequest(institution_id=SANDBOX_INSTITUTION, initial_products=[Products("transactions")])
         )
     except Exception as e:
         raise _plaid_error(e)
-    return _link_and_sync(db, client, body.user_id, resp["public_token"], "First Platypus")
+    return _link_and_sync(db, client, user.id, resp["public_token"], "First Platypus")
 
 
 @router.post("/sync", response_model=SyncResult)
-def sync_all(body: UserRef, db: Session = Depends(get_db), client=Depends(get_plaid_client)):
-    items = db.query(models.PlaidItem).filter_by(user_id=body.user_id).all()
+def sync_all(db: Session = Depends(get_db), user: models.User = Depends(current_user), client=Depends(get_plaid_client)):
+    items = db.query(models.PlaidItem).filter_by(user_id=user.id).all()
     total = SyncResult(items=len(items), accounts=0, added=0, modified=0, removed=0)
     for item in items:
         try:
@@ -143,8 +133,9 @@ def sync_all(body: UserRef, db: Session = Depends(get_db), client=Depends(get_pl
 
 
 @router.get("/status", response_model=list[ItemStatus])
-def status(user_id: int, db: Session = Depends(get_db)):
-    """Linked banks for a user. Works without Plaid keys."""
+def status(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Linked banks for the signed-in user. Works without Plaid keys."""
+    user_id = user.id
     items = db.query(models.PlaidItem).filter_by(user_id=user_id).all()
     out = []
     for it in items:

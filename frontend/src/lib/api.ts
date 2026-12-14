@@ -1,9 +1,17 @@
 /** Thin fetch wrapper for the FastAPI backend (proxied at /api by Vite). */
+/** Fired when the session is missing or expired, so the app can show sign-in. */
+export const UNAUTHORIZED_EVENT = "wexlo:unauthorized";
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
+    credentials: "same-origin", // session lives in an httpOnly cookie
     headers: { "Content-Type": "application/json" },
     ...init,
   });
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  if (res.status === 204) return undefined as T;
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`${res.status} ${text || res.statusText}`);
@@ -45,3 +53,5 @@ export type MonthlyReport = {
 export type Account = { id: number; name: string; type: string; balance: number; linked: boolean };
 export type PlaidItemStatus = { id: number; institution_name: string | null; last_synced_at: string | null; accounts: number };
 export type SyncResult = { items: number; accounts: number; added: number; modified: number; removed: number };
+
+export type Me = { id: number; name: string; email: string };

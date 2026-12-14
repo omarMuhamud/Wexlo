@@ -1,8 +1,8 @@
 """Seed a local demo user with two months of made-up transactions and budgets.
 
 Fake data only, for building the UI before Plaid sandbox sync lands.
-Run from backend/:  python -m scripts.seed_demo        (add --reset to wipe first)
-                    python -m scripts.seed_demo --reset --user-only   (just the user, for a Plaid-only run)
+Run from backend/:  python -m scripts.seed_demo --reset   sample data; sign in as demo@wexlo.local / wexlo-demo-pass
+                    python -m scripts.seed_demo --wipe    empty database; create your own account in the app
 """
 
 import random
@@ -10,8 +10,12 @@ import sys
 from datetime import date, timedelta
 
 from app import models
-from app.database import Base, SessionLocal, engine
+from app.database import Base, SessionLocal, engine, ensure_dev_columns
 from app.money import month_bounds
+from app.security import hash_password
+
+DEMO_EMAIL = "demo@wexlo.local"
+DEMO_PASSWORD = "wexlo-demo-pass"  # local sample data only
 
 MERCHANTS = {
     "dining": [("Blue Bottle Coffee", 450, 900), ("Sweetgreen", 1200, 1800), ("Nobu", 6000, 14000), ("Chipotle", 1000, 1600)],
@@ -55,25 +59,25 @@ def seed_month(db, rng, checking, card, month: str, until: date):
                                       date=on(rng.randint(0, days - 1)), merchant=name, category=cat))
 
 
-def main(reset: bool, user_only: bool = False) -> None:
+def main(reset: bool, wipe: bool = False) -> None:
     Base.metadata.create_all(bind=engine)
+    ensure_dev_columns(engine)
     db = SessionLocal()
     try:
-        if reset:
+        if reset or wipe:
             for m in (models.Transaction, models.Budget, models.Goal, models.PlaidItem, models.Account, models.InvestmentHolding, models.User):
                 db.query(m).delete()
             db.commit()
+        if wipe:
+            print("Database wiped. Create your account in the app.")
+            return
         if db.query(models.User).count():
             print("Database already has users; run with --reset to reseed.")
             return
         rng = random.Random(42)
-        user = models.User(email="demo@wexlo.local", name="Omar")
+        user = models.User(email=DEMO_EMAIL, name="Omar", password_hash=hash_password(DEMO_PASSWORD))
         db.add(user)
         db.flush()
-        if user_only:
-            db.commit()
-            print(f"Created user {user.id} with no data. Link a sandbox bank from the app.")
-            return
         checking = models.Account(user_id=user.id, name="Everyday checking", type="checking", balance_cents=421240)
         card = models.Account(user_id=user.id, name="Credit card", type="credit", balance_cents=-354240)
         db.add_all([checking, card,
@@ -97,10 +101,11 @@ def main(reset: bool, user_only: bool = False) -> None:
                                monthly_cents=monthly, target_date=date(today.year + y, m + 1, 1)))
         db.commit()
         n = db.query(models.Transaction).count()
-        print(f"Seeded user {user.id} with {n} transactions across {last_month} and {this_month}.")
+        print(f"Seeded {n} transactions across {last_month} and {this_month}.")
+        print(f"Sign in as {DEMO_EMAIL} / {DEMO_PASSWORD}")
     finally:
         db.close()
 
 
 if __name__ == "__main__":
-    main(reset="--reset" in sys.argv, user_only="--user-only" in sys.argv)
+    main(reset="--reset" in sys.argv, wipe="--wipe" in sys.argv)

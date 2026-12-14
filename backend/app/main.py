@@ -1,11 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import Base, engine
-from app.routers import accounts, budgets, goals, plaid, reports, transactions
+from app.database import Base, engine, ensure_dev_columns
+from app.routers import accounts, auth, budgets, goals, plaid, reports, transactions
 
 # Create tables on startup (dev only — Alembic migrations take over later)
 Base.metadata.create_all(bind=engine)
+ensure_dev_columns(engine)
 
 app = FastAPI(title="Wexlo API", version="0.1.0")
 
@@ -17,6 +18,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
 app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"])

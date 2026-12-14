@@ -29,10 +29,12 @@ body { overscroll-behavior-y: none; }
 
 ::selection { background: rgb(198 241 53 / 0.3); }
 
-:focus-visible {
-  outline: 2px solid var(--color-lime);
-  outline-offset: 3px;
-  border-radius: 10px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-lime);
+    outline-offset: 3px;
+    border-radius: 10px;
+  }
 }
 
 /* Numbers always use tabular figures — money must line up. */

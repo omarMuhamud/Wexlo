@@ -1,4 +1,10 @@
-"""Test fixtures: every test gets a fresh in-memory SQLite database."""
+"""Test fixtures: every test gets a fresh in-memory SQLite database and a
+signed-in client."""
+
+import os
+
+os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234567890"
+os.environ["BCRYPT_ROUNDS"] = "4"  # fast hashing in tests only
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,12 +34,18 @@ def db_session():
         engine.dispose()
 
 
+PASSWORD = "correct horse battery"
+
+
 @pytest.fixture
-def client(db_session):
+def anon_client(db_session):
+    """A client with no session."""
     def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
+    from app import security
+    security._failures.clear()
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -41,11 +53,21 @@ def client(db_session):
 
 @pytest.fixture
 def user(db_session):
-    u = models.User(email="test@example.com", name="Test User")
+    from app.security import hash_password
+
+    u = models.User(email="test@example.com", name="Test User", password_hash=hash_password(PASSWORD))
     db_session.add(u)
     db_session.commit()
     db_session.refresh(u)
     return u
+
+
+@pytest.fixture
+def client(anon_client, user):
+    """Signed in as `user` (session cookie)."""
+    r = anon_client.post("/api/auth/login", json={"email": user.email, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    return anon_client
 
 
 @pytest.fixture

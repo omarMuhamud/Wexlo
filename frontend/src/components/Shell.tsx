@@ -1,6 +1,7 @@
-import { BarChart3, Command, LayoutDashboard, ListOrdered, PiggyBank, Target } from "lucide-react";
+import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "../lib/auth";
 import { CommandPalette } from "./CommandPalette";
 
 const NAV = [
@@ -35,6 +36,38 @@ function NavPill() {
         </NavLink>
       ))}
     </nav>
+  );
+}
+
+function UserMenu() {
+  const { user, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const initials = (user?.name ?? "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [open]);
+  return (
+    <div className="relative">
+      <button onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }} aria-haspopup="menu" aria-expanded={open}
+        className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-panel text-xs font-bold hover:border-white/25">
+        {initials}
+      </button>
+      {open && (
+        <div role="menu" className="glass absolute right-0 top-11 w-56 !p-2 animate-pop" onClick={(e) => e.stopPropagation()}>
+          <div className="px-3 py-2">
+            <div className="truncate text-sm font-medium">{user?.name}</div>
+            <div className="truncate text-xs text-muted">{user?.email}</div>
+          </div>
+          <button role="menuitem" onClick={logout}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-white/[0.06] hover:text-ink">
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -79,7 +112,7 @@ export function Shell({ children }: { children: ReactNode }) {
               aria-label="Open command palette">
               <Command className="h-3.5 w-3.5" /> <span className="hidden sm:inline">K</span>
             </button>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-panel text-xs font-bold">OM</div>
+            <UserMenu />
           </div>
         </header>
 

@@ -1,7 +1,7 @@
 import { Landmark, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { api, type PlaidItemStatus, type SyncResult } from "../lib/api";
-import { DEMO_USER_ID, useApi } from "../lib/useApi";
+import { useApi } from "../lib/useApi";
 import { Glass } from "./Glass";
 
 type PlaidHandler = { open: () => void; destroy: () => void };
@@ -41,7 +41,7 @@ function ago(iso: string | null) {
 
 /** Link a Plaid sandbox bank, or show linked banks with a sync button. */
 export function BankConnect({ onSynced }: { onSynced?: () => void }) {
-  const { data: items, reload } = useApi<PlaidItemStatus[]>(`/plaid/status?user_id=${DEMO_USER_ID}`);
+  const { data: items, reload } = useApi<PlaidItemStatus[]>("/plaid/status");
   const [busy, setBusy] = useState<"link" | "sync" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export function BankConnect({ onSynced }: { onSynced?: () => void }) {
     try {
       const { link_token } = await api<{ link_token: string }>("/plaid/link-token", {
         method: "POST",
-        body: JSON.stringify({ user_id: DEMO_USER_ID }),
+        body: "{}",
       });
       await loadPlaidLink();
       const handler = window.Plaid!.create({
@@ -68,7 +68,7 @@ export function BankConnect({ onSynced }: { onSynced?: () => void }) {
           try {
             done(await api<SyncResult>("/plaid/exchange", {
               method: "POST",
-              body: JSON.stringify({ user_id: DEMO_USER_ID, public_token: publicToken, institution_name: metadata.institution?.name }),
+              body: JSON.stringify({ public_token: publicToken, institution_name: metadata.institution?.name }),
             }));
           } catch (e) {
             setError((e as Error).message);
@@ -90,7 +90,7 @@ export function BankConnect({ onSynced }: { onSynced?: () => void }) {
     setBusy("sync");
     setError(null);
     try {
-      done(await api<SyncResult>("/plaid/sync", { method: "POST", body: JSON.stringify({ user_id: DEMO_USER_ID }) }));
+      done(await api<SyncResult>("/plaid/sync", { method: "POST", body: "{}" }));
     } catch (e) {
       setError((e as Error).message);
     } finally {

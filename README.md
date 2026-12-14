@@ -47,7 +47,9 @@ cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-python -m scripts.seed_demo                          # optional: made-up local data (add --reset to wipe)
+# in .env set SECRET_KEY to 32+ random characters: python3 -c "import secrets; print(secrets.token_hex(32))"
+python -m scripts.seed_demo --reset                  # optional sample data; sign in as demo@wexlo.local / wexlo-demo-pass
+                                                     # or: --wipe for an empty DB, then "Create an account" in the app
 uvicorn app.main:app --reload --reload-dir app
 # API at http://localhost:8000 — docs at http://localhost:8000/docs
 pytest                                               # run the tests
@@ -65,14 +67,26 @@ On your phone (same Wi-Fi): run `npm run dev:phone`, open the **Network** URL it
 
 Screens: Dashboard (sample data until Plaid sync), Transactions (search, category filter, `/` and `j`/`k` keys), Budgets (pace marker, inline limit edit), Monthly report, Goals.
 
+## Accounts and security basics
+
+- Sign up / sign in with email + password (10+ characters). Passwords are hashed with bcrypt.
+- The session is a signed token in an httpOnly, SameSite=Lax cookie (7 days); `Authorization: Bearer` also works for scripts.
+- Every API endpoint except `/api/health` and `/api/auth/*` requires sign-in and only returns the signed-in user's data.
+- 5 wrong passwords for an email lock it for 5 minutes. Plaid access tokens are encrypted at rest.
+- Before real users (M4): HTTPS with `COOKIE_SECURE=true`, Postgres + Alembic migrations, persistent rate limiting.
+
 ## Plaid sandbox (bank data)
 
 1. Put your **sandbox** keys in `backend/.env` (never commit it): `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=sandbox`.
    Also set `SECRET_KEY` to a long random string — it encrypts stored Plaid access tokens.
-2. Start fresh with just a user: `python -m scripts.seed_demo --reset --user-only`, then restart the API.
-3. Quick check without the UI (links First Platypus Bank and imports its transactions):
-   `curl -X POST localhost:8000/api/plaid/sandbox-link -H 'content-type: application/json' -d '{"user_id":1}'`
-4. Or in the app: Dashboard → **Connect bank** → pick a bank → log in with `user_good` / `pass_good`.
+2. Sign in (or create an account) in the app.
+3. Dashboard → **Connect bank** → pick First Platypus → log in with `user_good` / `pass_good` (phone code in sandbox: `123456`).
+4. Quick check without the UI (links First Platypus Bank and imports its transactions):
+   ```bash
+   TOKEN=$(curl -s -X POST localhost:8000/api/auth/login -H 'content-type: application/json' \
+     -d '{"email":"you@example.com","password":"your-password"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['token'])")
+   curl -X POST localhost:8000/api/plaid/sandbox-link -H "Authorization: Bearer $TOKEN"
+   ```
 5. **Sync now** pulls new transactions (Plaid's sandbox can take a minute to have them ready after linking).
 
 Only `PLAID_ENV=sandbox` is accepted; production needs a human sign-off at M4.

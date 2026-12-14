@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class GoalCreate(BaseModel):
-    user_id: int
     name: str
     kind: str = "savings"
     target_amount: float
@@ -53,7 +52,6 @@ class TransactionWithAccount(TransactionRead):
 
 
 class BudgetCreate(BaseModel):
-    user_id: int
     category: str
     month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     limit_amount: float = Field(gt=0)

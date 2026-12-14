@@ -6,12 +6,13 @@ goal engine (M2); until then it is target / months remaining.
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
 from app.money import dollars_to_cents
+from app.security import current_user
 
 router = APIRouter()
 
@@ -35,15 +36,12 @@ def _to_read(goal: models.Goal) -> schemas.GoalRead:
 
 
 @router.get("/", response_model=list[schemas.GoalRead])
-def list_goals(db: Session = Depends(get_db)):
-    return [_to_read(g) for g in db.query(models.Goal).all()]
+def list_goals(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    return [_to_read(g) for g in db.query(models.Goal).filter_by(user_id=user.id).order_by(models.Goal.id).all()]
 
 
 @router.post("/", response_model=schemas.GoalRead, status_code=201)
-def create_goal(goal: schemas.GoalCreate, db: Session = Depends(get_db)):
-    user = db.get(models.User, goal.user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+def create_goal(goal: schemas.GoalCreate, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
 
     months_left = max(
         1,
@@ -52,7 +50,7 @@ def create_goal(goal: schemas.GoalCreate, db: Session = Depends(get_db)):
     )
     target_cents = dollars_to_cents(goal.target_amount)
     db_goal = models.Goal(
-        user_id=goal.user_id,
+        user_id=user.id,
         name=goal.name,
         kind=goal.kind,
         target_cents=target_cents,

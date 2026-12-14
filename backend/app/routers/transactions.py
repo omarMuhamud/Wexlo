@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
+from app.security import current_user
 from app.money import cents_to_dollars, dollars_to_cents, month_bounds
 
 router = APIRouter()
@@ -31,7 +32,6 @@ def _to_read(tx: models.Transaction) -> schemas.TransactionWithAccount:
 
 @router.get("/", response_model=list[schemas.TransactionWithAccount])
 def list_transactions(
-    user_id: int | None = None,
     account_id: int | None = None,
     month: str | None = Query(None, pattern=MONTH),
     category: str | None = None,
@@ -39,10 +39,9 @@ def list_transactions(
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    user: models.User = Depends(current_user),
 ):
-    query = db.query(models.Transaction).join(models.Account)
-    if user_id is not None:
-        query = query.filter(models.Account.user_id == user_id)
+    query = db.query(models.Transaction).join(models.Account).filter(models.Account.user_id == user.id)
     if account_id is not None:
         query = query.filter(models.Transaction.account_id == account_id)
     if month:
@@ -69,17 +68,17 @@ def list_transactions(
 
 
 @router.get("/categories", response_model=list[str])
-def list_categories(user_id: int | None = None, db: Session = Depends(get_db)):
-    query = db.query(models.Transaction.category).join(models.Account).distinct()
-    if user_id is not None:
-        query = query.filter(models.Account.user_id == user_id)
+def list_categories(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    query = db.query(models.Transaction.category).join(models.Account).distinct().filter(models.Account.user_id == user.id)
     return sorted(c for (c,) in query.all() if c)
 
 
 @router.post("/", response_model=schemas.TransactionWithAccount, status_code=201)
-def create_transaction(tx: schemas.TransactionCreate, db: Session = Depends(get_db)):
+def create_transaction(
+    tx: schemas.TransactionCreate, db: Session = Depends(get_db), user: models.User = Depends(current_user)
+):
     account = db.get(models.Account, tx.account_id)
-    if not account:
+    if not account or account.user_id != user.id:
         raise HTTPException(status_code=404, detail="Account not found")
     db_tx = models.Transaction(
         account_id=tx.account_id,

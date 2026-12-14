@@ -50,17 +50,8 @@ def test_goal_amount_is_stored_as_integer_cents(client, user, db_session):
     assert isinstance(goal.monthly_cents, int)
 
 
-def test_create_goal_unknown_user_is_404(client):
-    r = client.post(
-        "/api/goals/",
-        json={
-            "user_id": 999,
-            "name": "Ghost",
-            "target_amount": 100,
-            "target_date": "2027-12-01",
-        },
-    )
-    assert r.status_code == 404
+def test_goals_require_sign_in(anon_client):
+    assert anon_client.get("/api/goals/").status_code == 401
 
 
 def test_money_helpers_use_integer_math():

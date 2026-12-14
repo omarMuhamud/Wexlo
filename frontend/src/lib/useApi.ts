@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 
-/** Local dev has one seeded user until auth lands. */
-export const DEMO_USER_ID = 1;
-
 export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);

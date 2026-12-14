@@ -8,7 +8,7 @@ import { Skeleton } from "../components/Skeleton";
 import type { MonthlyReport } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
 import { currentMonth, fmt, monthLabel, pct, shiftMonth, toCents } from "../lib/money";
-import { DEMO_USER_ID, useApi } from "../lib/useApi";
+import { useApi } from "../lib/useApi";
 
 function Delta({ now, before, invert = true }: { now: number; before: number; invert?: boolean }) {
   const diff = now - before;
@@ -25,7 +25,7 @@ function Delta({ now, before, invert = true }: { now: number; before: number; in
 export default function Reports() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? currentMonth();
-  const { data, error, loading, reload } = useApi<MonthlyReport>(`/reports/monthly?user_id=${DEMO_USER_ID}&month=${month}`);
+  const { data, error, loading, reload } = useApi<MonthlyReport>(`/reports/monthly?month=${month}`);
   const partial = month === currentMonth();
 
   const income = data ? toCents(data.income_amount) : 0;

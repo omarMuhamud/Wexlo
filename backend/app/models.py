@@ -18,6 +18,7 @@ class User(Base):
     id = Column(Integer, primary_key=True)
     email = Column(String, unique=True, nullable=False, index=True)
     name = Column(String, nullable=False)
+    password_hash = Column(String, nullable=True)  # bcrypt; null for pre-login dev users
     currency = Column(String, default="USD")  # USD now; KES support is a Phase 1 extension
     created_at = Column(DateTime, server_default=func.now())
 
