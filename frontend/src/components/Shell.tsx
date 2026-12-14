@@ -1,14 +1,14 @@
-import { Command } from "lucide-react";
+import { BarChart3, Command, LayoutDashboard, ListOrdered, PiggyBank, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { CommandPalette } from "./CommandPalette";
 
 const NAV = [
-  { to: "/", label: "Dashboard" },
-  { to: "/transactions", label: "Transactions" },
-  { to: "/budgets", label: "Budgets" },
-  { to: "/reports", label: "Report" },
-  { to: "/goals", label: "Goals" },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/transactions", label: "Transactions", icon: ListOrdered },
+  { to: "/budgets", label: "Budgets", icon: PiggyBank },
+  { to: "/reports", label: "Report", icon: BarChart3 },
+  { to: "/goals", label: "Goals", icon: Target },
 ];
 
 function NavPill() {
@@ -66,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="grain" />
       </div>
 
-      <div className="relative mx-auto max-w-6xl px-5 pb-16 pt-6 md:px-6">
+      <div className="safe-top relative mx-auto max-w-6xl px-5 pb-28 pt-6 md:px-6 md:pb-16">
         <header className="sticky top-4 z-40 flex items-center justify-between gap-4">
           <NavLink to="/" className="flex items-center gap-2.5" aria-label="Wexlo home">
             <div className="logo-mark flex h-9 w-9 items-center justify-center rounded-xl font-display text-base font-bold text-midnight">W</div>
@@ -83,20 +83,25 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile nav */}
-        <nav aria-label="Main mobile" className="mt-4 flex gap-1 overflow-x-auto md:hidden">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === "/"}
-              className={({ isActive }) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${isActive ? "bg-white/10 text-ink" : "text-muted"}`}>
-              {n.label}
-            </NavLink>
-          ))}
-        </nav>
 
         <main id="main" key={location.pathname} className="page-enter mt-8">
           {children}
         </main>
       </div>
+
+      {/* Mobile tab bar: thumb-reachable, app-like when installed to the home screen */}
+      <nav aria-label="Main mobile"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-midnight/80 px-2 pt-2 backdrop-blur-xl md:hidden">
+        <div className="mx-auto flex max-w-md justify-between">
+          {NAV.map((n) => (
+            <NavLink key={n.to} to={n.to} end={n.to === "/"}
+              className={({ isActive }) => `flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-medium transition-colors ${isActive ? "text-lime" : "text-muted"}`}>
+              <n.icon className="h-5 w-5" aria-hidden />
+              {n.label}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

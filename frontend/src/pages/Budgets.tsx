@@ -219,7 +219,7 @@ export default function Budgets() {
                   <span className="text-muted tabular-nums">of {fmt(totalLimit, { whole: true })}</span>
                 </div>
               </div>
-              <div className="text-right">
+              <div className="md:text-right">
                 <div className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold" style={{ background: `${overall.tone}22`, color: overall.tone }}>
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: overall.tone }} /> {overall.label}
                 </div>

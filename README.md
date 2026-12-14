@@ -61,6 +61,8 @@ npm run dev
 # App at http://localhost:5173 — press Cmd/Ctrl+K to jump anywhere
 ```
 
+On your phone (same Wi-Fi): run `npm run dev:phone`, open the **Network** URL it prints, then Share → Add to Home Screen.
+
 Screens: Dashboard (sample data until Plaid sync), Transactions (search, category filter, `/` and `j`/`k` keys), Budgets (pace marker, inline limit edit), Monthly report, Goals.
 
 ## Plaid sandbox (bank data)
@@ -98,6 +100,7 @@ Rules for AI-written code (non-negotiable in a finance app):
 
 - M0 Foundations — Dec 10–31, 2026 (this scaffold)
 - M1 Budgeting + tracking — Jan 1–20, 2027
+  - Small add-on (Dec 14): installable home-screen web app (manifest, icons, mobile tab bar). Same codebase, no new dependencies. Native app stays "React Native later".
 - M2 Goal engine — Jan 20–Feb 7, 2027
 - M3 AI accountant v1 — Feb 7–21, 2027
 - M4 MVP launch, 10 test users — Feb 21–28, 2027
