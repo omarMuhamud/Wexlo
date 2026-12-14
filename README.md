@@ -48,7 +48,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 cp .env.example .env
 python -m scripts.seed_demo                          # optional: made-up local data (add --reset to wipe)
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --reload-dir app
 # API at http://localhost:8000 — docs at http://localhost:8000/docs
 pytest                                               # run the tests
 ```
