@@ -10,7 +10,8 @@ export type FlowOut = { label: string; cents: Cents; tone: string };
  */
 export function MoneyFlow({ income, outs }: { income: Cents; outs: FlowOut[] }) {
   const W = 640;
-  const H = 210;
+  const LABEL_GAP = 36; // min vertical space per label so small bands stay readable
+  const H = Math.max(210, outs.length * LABEL_GAP);
   const gap = 14;
   const left = 110;
   const right = W - 150;
@@ -28,6 +29,20 @@ export function MoneyFlow({ income, outs }: { income: Cents; outs: FlowOut[] }) 
     yOut += hOut + gap;
     return band;
   });
+
+  // Labels sit at each band's center, nudged apart when bands are thin.
+  const labelY: number[] = [];
+  bands.forEach((b, i) => {
+    const want = b.y1 + b.h1 / 2;
+    labelY.push(i === 0 ? Math.max(want, LABEL_GAP / 2) : Math.max(want, labelY[i - 1] + LABEL_GAP));
+  });
+  const overflow = (labelY.at(-1) ?? 0) - (H - LABEL_GAP / 2);
+  if (overflow > 0) {
+    for (let i = labelY.length - 1; i >= 0; i--) {
+      const limit = i === labelY.length - 1 ? H - LABEL_GAP / 2 : labelY[i + 1] - LABEL_GAP;
+      labelY[i] = Math.min(labelY[i], limit);
+    }
+  }
 
   const path = (b: (typeof bands)[number]) => {
     const mid = (left + right) / 2;
@@ -80,9 +95,12 @@ export function MoneyFlow({ income, outs }: { income: Cents; outs: FlowOut[] }) 
 
         {bands.map((b, i) => (
           <g key={i}>
-            <rect x={right} y={b.y1} width="6" height={b.h1} rx="3" fill={b.tone} />
-            <text x={right + 16} y={b.y1 + b.h1 / 2 - 4} className="fill-muted text-[12px]">{b.label}</text>
-            <text x={right + 16} y={b.y1 + b.h1 / 2 + 14} className="fill-ink font-display text-[15px] font-semibold">{fmt(b.cents, { whole: true })}</text>
+            <rect x={right} y={b.y1} width="6" height={Math.max(2, b.h1)} rx="3" fill={b.tone} />
+            {Math.abs(labelY[i] - (b.y1 + b.h1 / 2)) > 2 && (
+              <path d={`M ${right + 8} ${b.y1 + b.h1 / 2} L ${right + 13} ${labelY[i] + 3}`} stroke={b.tone} strokeOpacity="0.5" fill="none" />
+            )}
+            <text x={right + 16} y={labelY[i] - 4} className="fill-muted text-[12px]">{b.label}</text>
+            <text x={right + 16} y={labelY[i] + 14} className="fill-ink font-display text-[15px] font-semibold">{fmt(b.cents, { whole: true })}</text>
           </g>
         ))}
       </svg>

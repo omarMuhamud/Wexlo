@@ -97,3 +97,24 @@ def test_monthly_report(client, account, user):
     assert cats["dining"] == {"category": "dining", "spent_amount": 386.0, "previous_amount": 100.0}
     assert cats["subscriptions"]["spent_amount"] == 0.0
     assert rep["categories"][0]["category"] == "dining"
+
+
+def test_transfers_are_not_income_or_spending(client, account, user):
+    add_tx(client, account, 1000, "2027-01-01", "Payroll", "income")
+    add_tx(client, account, -300, "2027-01-02", "Card payment", "transfer")
+    add_tx(client, account, 300, "2027-01-02", "Card payment", "transfer")
+    add_tx(client, account, -40, "2027-01-03", "Cafe", "dining")
+    rep = client.get("/api/reports/monthly", params={"user_id": user.id, "month": "2027-01"}).json()
+    assert rep["income_amount"] == 1000.0
+    assert rep["spent_amount"] == 40.0
+    assert [c["category"] for c in rep["categories"]] == ["dining"]
+
+
+def test_copy_budgets_to_next_month(client, user):
+    for cat, amt in [("dining", 300), ("groceries", 400)]:
+        client.post("/api/budgets/", json={"user_id": user.id, "category": cat, "month": "2027-01", "limit_amount": amt})
+    client.post("/api/budgets/", json={"user_id": user.id, "category": "dining", "month": "2027-02", "limit_amount": 250})
+    r = client.post("/api/budgets/copy", json={"user_id": user.id, "from_month": "2027-01", "to_month": "2027-02"})
+    assert r.status_code == 200, r.text
+    got = {b["category"]: b["limit_amount"] for b in r.json()}
+    assert got == {"dining": 250.0, "groceries": 400.0}  # existing Feb dining kept

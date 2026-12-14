@@ -34,6 +34,8 @@ PRIMARY_MAP = {
 DETAILED_MAP = {
     "FOOD_AND_DRINK_GROCERIES": "groceries",
     "RENT_AND_UTILITIES_RENT": "rent",
+    # Paying your own card moves money between your accounts; it isn't spending.
+    "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT": "transfer",
 }
 
 

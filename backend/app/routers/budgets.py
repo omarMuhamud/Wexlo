@@ -2,6 +2,7 @@
 been spent so far so the UI can draw progress without doing money math."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,9 @@ from app.database import get_db
 from app.money import cents_to_dollars, dollars_to_cents, month_bounds
 
 router = APIRouter()
+
+# Money moving between your own accounts is neither income nor spending.
+NON_SPENDING = ("transfer",)
 
 
 def spent_by_category_cents(db: Session, user_id: int, month: str) -> dict[str, int]:
@@ -22,6 +26,7 @@ def spent_by_category_cents(db: Session, user_id: int, month: str) -> dict[str, 
             models.Account.user_id == user_id,
             models.Transaction.date.between(start, end),
             models.Transaction.amount_cents < 0,
+            func.coalesce(func.lower(models.Transaction.category), "").notin_(NON_SPENDING),
         )
         .group_by(func.lower(models.Transaction.category))
         .all()
@@ -80,6 +85,26 @@ def create_budget(budget: schemas.BudgetCreate, db: Session = Depends(get_db)):
     db.refresh(db_budget)
     spent = spent_by_category_cents(db, budget.user_id, budget.month)
     return _to_read(db_budget, spent.get(category, 0))
+
+
+class CopyIn(BaseModel):
+    user_id: int
+    from_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    to_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+@router.post("/copy", response_model=list[schemas.BudgetRead])
+def copy_budgets(body: CopyIn, db: Session = Depends(get_db)):
+    """Copy last month's caps into a new month, skipping categories that already have one."""
+    existing = {
+        b.category.lower()
+        for b in db.query(models.Budget).filter_by(user_id=body.user_id, month=body.to_month).all()
+    }
+    for b in db.query(models.Budget).filter_by(user_id=body.user_id, month=body.from_month).all():
+        if b.category.lower() not in existing:
+            db.add(models.Budget(user_id=body.user_id, category=b.category, month=body.to_month, limit_cents=b.limit_cents))
+    db.commit()
+    return list_budgets(user_id=body.user_id, month=body.to_month, db=db)
 
 
 @router.patch("/{budget_id}", response_model=schemas.BudgetRead)

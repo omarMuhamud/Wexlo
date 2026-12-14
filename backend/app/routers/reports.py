@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.database import get_db
 from app.money import cents_to_dollars, month_bounds, previous_month
-from app.routers.budgets import spent_by_category_cents
+from app.routers.budgets import NON_SPENDING, spent_by_category_cents
 
 router = APIRouter()
 
@@ -25,7 +25,10 @@ def monthly_report(
         .filter(models.Account.user_id == user_id, models.Transaction.date.between(start, end))
     )
     income_cents = int(
-        base.filter(models.Transaction.amount_cents > 0)
+        base.filter(
+            models.Transaction.amount_cents > 0,
+            func.coalesce(func.lower(models.Transaction.category), "").notin_(NON_SPENDING),
+        )
         .with_entities(func.coalesce(func.sum(models.Transaction.amount_cents), 0))
         .scalar()
     )

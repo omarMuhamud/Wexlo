@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Copy, Pencil, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Glass } from "../components/Glass";
@@ -8,7 +8,7 @@ import { ErrorNote, PageHeader } from "../components/PageHeader";
 import { Skeleton } from "../components/Skeleton";
 import { api, type BudgetStatus } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
-import { type Cents, currentMonth, fmt, pct, toCents } from "../lib/money";
+import { type Cents, currentMonth, fmt, monthLabel, pct, shiftMonth, toCents } from "../lib/money";
 import { DEMO_USER_ID, useApi } from "../lib/useApi";
 
 /** How far through the month we are, 0–100. Past months are 100. */
@@ -70,11 +70,92 @@ function LimitEditor({ b, onSaved }: { b: BudgetStatus; onSaved: () => void }) {
   );
 }
 
+function AddBudget({ month, taken, onDone }: { month: string; taken: Set<string>; onDone: () => void }) {
+  const { data: cats } = useApi<string[]>(`/transactions/categories?user_id=${DEMO_USER_ID}`);
+  const [category, setCategory] = useState("");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const options = (cats ?? []).filter((c) => !["income", "transfer"].includes(c) && !taken.has(c));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = Number(amount);
+    if (!category.trim()) return setError("Pick a category.");
+    if (!Number.isFinite(n) || n <= 0) return setError("Enter a monthly limit above $0.");
+    setSaving(true);
+    setError(null);
+    try {
+      await api("/budgets/", {
+        method: "POST",
+        body: JSON.stringify({ user_id: DEMO_USER_ID, category: category.trim(), month, limit_amount: n }),
+      });
+      setCategory("");
+      setAmount("");
+      onDone();
+    } catch (err) {
+      setError((err as Error).message.startsWith("409") ? "That category already has a budget this month." : (err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Glass className="rise mb-4 animate-pop">
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        <label className="flex min-w-48 flex-1 flex-col gap-1.5 text-xs text-muted">
+          Category
+          <input list="budget-cats" value={category} onChange={(e) => setCategory(e.target.value)} autoFocus
+            placeholder="e.g. dining"
+            className="rounded-xl border border-white/10 bg-midnight/60 px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-lime" />
+          <datalist id="budget-cats">{options.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}</datalist>
+        </label>
+        <label className="flex w-40 flex-col gap-1.5 text-xs text-muted">
+          Monthly limit
+          <span className="flex items-center rounded-xl border border-white/10 bg-midnight/60 px-3 focus-within:ring-1 focus-within:ring-lime">
+            <span className="text-muted">$</span>
+            <input type="number" min="1" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
+              className="w-full bg-transparent px-1 py-2 text-sm text-ink tabular-nums focus:outline-none" placeholder="300" />
+          </span>
+        </label>
+        <button type="submit" disabled={saving}
+          className="rounded-full bg-lime px-5 py-2 text-sm font-semibold text-midnight transition-transform hover:scale-[1.03] disabled:opacity-60">
+          {saving ? "Saving…" : "Add budget"}
+        </button>
+      </form>
+      {options.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {options.slice(0, 8).map((c) => (
+            <button key={c} type="button" onClick={() => setCategory(c)}
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.08] px-2.5 py-1 text-xs text-muted hover:text-ink">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: categoryTone(c) }} />{categoryLabel(c)}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert" className="mt-2 text-xs text-coral">{error}</p>}
+    </Glass>
+  );
+}
+
 export default function Budgets() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? currentMonth();
   const { data, error, loading, reload } = useApi<BudgetStatus[]>(`/budgets/?user_id=${DEMO_USER_ID}&month=${month}`);
   const { pace, daysLeft } = monthPace(month);
+  const [adding, setAdding] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const prevMonth = shiftMonth(month, -1);
+
+  async function copyLast() {
+    setCopying(true);
+    try {
+      await api("/budgets/copy", { method: "POST", body: JSON.stringify({ user_id: DEMO_USER_ID, from_month: prevMonth, to_month: month }) });
+      reload();
+    } finally {
+      setCopying(false);
+    }
+  }
 
   const rows = useMemo(
     () =>
@@ -102,17 +183,30 @@ export default function Budgets() {
   return (
     <div>
       <PageHeader eyebrow="Budgets" title="Spend with intent">
+        <button onClick={() => setAdding((a) => !a)} aria-expanded={adding}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-medium hover:bg-white/[0.08]">
+          {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {adding ? "Close" : "Add budget"}
+        </button>
         <MonthSwitcher month={month} onChange={(m) => setParams({ month: m }, { replace: true })} />
       </PageHeader>
 
+      {adding && <AddBudget month={month} taken={new Set(rows.map((r) => r.b.category.toLowerCase()))} onDone={reload} />}
       {error && <ErrorNote message={error} onRetry={reload} />}
 
       {loading && !data ? (
         <div className="space-y-4"><Skeleton className="h-44" /><div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div></div>
       ) : rows.length === 0 && !error ? (
         <Glass className="py-14 text-center">
-          <div className="font-display text-lg font-semibold">No budgets for this month</div>
-          <p className="mt-1 text-sm text-muted">Run <code className="text-ink">python -m scripts.seed_demo</code> or add budgets through the API.</p>
+          <div className="font-display text-lg font-semibold">No budgets for {monthLabel(month)}</div>
+          <p className="mt-1 text-sm text-muted">Set a monthly cap per category and Wexlo tracks your pace against it.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-full bg-lime px-4 py-2 text-sm font-semibold text-midnight">
+              <Plus className="h-4 w-4" /> Add a budget
+            </button>
+            <button onClick={copyLast} disabled={copying} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-4 py-2 text-sm hover:bg-white/[0.06] disabled:opacity-60">
+              <Copy className="h-4 w-4" /> {copying ? "Copying…" : `Copy ${monthLabel(prevMonth).split(" ")[0]}'s budgets`}
+            </button>
+          </div>
         </Glass>
       ) : (
         <>
