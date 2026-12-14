@@ -2,6 +2,8 @@
 
 import os
 
+import certifi
+
 import plaid.legacy as plaid
 from fastapi import HTTPException
 from plaid.legacy.api import plaid_api
@@ -29,4 +31,7 @@ def get_plaid_client() -> plaid_api.PlaidApi:
         host=ENVIRONMENTS[env],
         api_key={"clientId": client_id, "secret": secret},
     )
+    # Use certifi's CA bundle so TLS verification works even when the local
+    # Python has no system certificates (common on macOS installs).
+    configuration.ssl_ca_cert = certifi.where()
     return plaid_api.PlaidApi(plaid.ApiClient(configuration))
