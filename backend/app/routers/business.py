@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import forecast, insights, ledger, payroll
+from app.business import cash, forecast, insights, ledger, payroll
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars, dollars_to_cents
@@ -342,3 +342,40 @@ def pay(business_id: int, staff_id: int, body: PayIn, db: Session = Depends(get_
         db.rollback()
         raise HTTPException(status_code=422, detail=str(e))
     return _pay_read(rec)
+
+
+
+# ---------- daily cash-up and the cash-leak check ----------
+class CashOut(BaseModel):
+    amount: float = Field(..., gt=0, le=10_000_000)
+    account_code: str = Field(..., pattern=r"^\d{4}$")
+    note: str | None = Field(None, max_length=80)
+
+
+class CashUpIn(BaseModel):
+    date: date
+    cash_sales: float = Field(0, ge=0, le=100_000_000)
+    paid_out: list[CashOut] = Field(default_factory=list, max_length=50)
+    deposited_to_bank: float = Field(0, ge=0, le=100_000_000)
+    counted: float = Field(..., ge=0, le=100_000_000)
+    note: str | None = Field(None, max_length=120)
+
+
+@router.post("/{business_id}/cashups", status_code=201)
+def save_cash_up(business_id: int, body: CashUpIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Save (or redo) one day's cash-up. Amounts in, cents out."""
+    biz = owner_only(db, user, business_id)
+    try:
+        return cash.save_cash_up(
+            db, user, biz, body.date, dollars_to_cents(body.cash_sales),
+            [cash.CashExpense(dollars_to_cents(e.amount), e.account_code, e.note) for e in body.paid_out],
+            dollars_to_cents(body.deposited_to_bank), dollars_to_cents(body.counted), body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/{business_id}/cashups")
+def cash_ups(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    return cash.history(db, business_id)

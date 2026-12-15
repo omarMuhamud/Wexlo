@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { BusinessProvider, useBusiness } from "./lib/business";
 import Audit from "./pages/Audit";
 import AuthScreen from "./pages/AuthScreen";
+import Cash from "./pages/Cash";
 import CreateBusiness from "./pages/CreateBusiness";
 import Sort from "./pages/Sort";
 import Staff from "./pages/Staff";
@@ -20,6 +21,7 @@ function Books() {
     <Routes>
       <Route path="/" element={<Today />} />
       <Route path="/audit" element={<Audit />} />
+      <Route path="/cash" element={<Cash />} />
       <Route path="/staff" element={<Staff />} />
       <Route path="/sort" element={<Sort />} />
       <Route path="/upload" element={<Upload />} />

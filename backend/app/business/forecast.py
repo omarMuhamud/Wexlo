@@ -57,7 +57,11 @@ def advisor(db: Session, business: models.Business, horizon: int = HORIZON) -> d
     pos = cash_now(db, business.id)
     if pos is None:
         return {"has_data": False, "message": "Upload an M-Pesa statement to see today's numbers."}
-    as_of, cash = pos
+    as_of, mpesa = pos
+    from app.business.cash import till_now  # avoid an import cycle at module load
+
+    till = till_now(db, business.id)
+    cash = mpesa + (till[1] if till else 0)
     start = as_of - timedelta(days=WINDOW_DAYS - 1)
     rows = _rows(db, business.id, start, as_of)
     if rows:
@@ -145,6 +149,8 @@ def advisor(db: Session, business: models.Business, horizon: int = HORIZON) -> d
         "has_data": True,
         "as_of": as_of,
         "cash_cents": cash,
+        "mpesa_cents": mpesa,
+        "till_cents": till[1] if till else None,
         "horizon_days": horizon,
         "forecast": path,
         "bills": bills,
@@ -155,8 +161,10 @@ def advisor(db: Session, business: models.Business, horizon: int = HORIZON) -> d
         "restock_cents": restock,
         "buffer_cents": buffer,
         "math": {
-            "cash": [f"M-Pesa balance at the end of the last statement ({as_of}): {kes(cash)}",
-                     "Cash in the till is not counted yet."],
+            "cash": [f"M-Pesa balance at the end of the last statement ({as_of}): {kes(mpesa)}",
+                     (f"Cash counted in the till ({till[0]}): {kes(till[1])}" if till
+                      else "Cash in the till: not counted yet (do a cash-up)"),
+                     f"Total = {kes(cash)}"],
             "forecast": learned + [f"Lowest point: {kes(low_bal)} on {low_day}",
                                    f"In {horizon} days: {kes(end_bal)}"],
             "safe": [f"Lowest balance in the next {horizon} days: {kes(low_bal)} on {low_day}",

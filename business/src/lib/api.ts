@@ -75,3 +75,9 @@ export type PayRecord = {
   id: number; staff_id: number; date: string; kind: "salary" | "advance"; amount: number;
   advance_deducted: number; paid_out: number; method: string; note: string | null;
 };
+export type CashDay = {
+  date: string; cash_sales_cents: number; cash_spent_cents: number; deposited_cents: number;
+  counted_cents: number | null; expected_cents: number | null; gap_cents: number | null;
+  level: "info" | "good" | "watch"; math: string[];
+};
+export type CashHistory = { days: CashDay[]; summary: string; short_days: number; checked_days: number; short_total_cents: number };

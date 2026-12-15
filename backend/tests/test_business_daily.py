@@ -113,3 +113,10 @@ def test_salary_already_in_a_statement(client, shop, db_session):
         "kind": "salary", "amount": 10000, "date": "2026-11-30", "method": "statement", "statement_entry_id": entry.id,
         "deduct_advance": 0})
     assert again.status_code == 422  # never counted twice
+
+
+def test_till_cash_adds_to_cash_now(client, shop):
+    client.post(f"/api/business/{shop}/cashups", json={"date": "2026-11-30", "counted": 8000})
+    t = client.get(f"/api/business/{shop}/today").json()
+    assert (t["mpesa_cents"], t["till_cents"], t["cash_cents"]) == (5_000_000, 800_000, 5_800_000)
+    assert t["math"]["cash"][-1] == "Total = KES 58,000"
