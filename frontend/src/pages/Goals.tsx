@@ -5,12 +5,13 @@ import { Celebrate } from "../components/Celebrate";
 import { Glass } from "../components/Glass";
 import { GoalRing } from "../components/GoalRing";
 import { MathList } from "../components/MathList";
+import { MonthPicker } from "../components/MonthPicker";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
 import { ProjectionChart } from "../components/ProjectionChart";
 import { Skeleton } from "../components/Skeleton";
 import { api, type Contribution, type GoalPlan, type GoalStatus, type Plan, type WhatIf } from "../lib/api";
 import { categoryLabel } from "../lib/categories";
-import { fmt, pct, toCents } from "../lib/money";
+import { currentMonth, fmt, pct, toCents } from "../lib/money";
 import { useApi } from "../lib/useApi";
 
 const TONES = ["#c6f135", "#2dd4bf", "#f5c518", "#a78bfa", "#ff8a5c"];
@@ -43,7 +44,7 @@ function NewGoal({ onCreated, onClose }: { onCreated: () => void; onClose: () =>
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !(Number(target) > 0) || !due) return setError("Add a name, a target amount and a month.");
+    if (!name.trim() || !(Number(target) > 0) || !/^\d{4}-\d{2}$/.test(due)) return setError("Add a name, a target amount and a month.");
     setBusy(true);
     setError(null);
     try {
@@ -53,7 +54,8 @@ function NewGoal({ onCreated, onClose }: { onCreated: () => void; onClose: () =>
       onCreated();
       onClose();
     } catch (err) {
-      setError((err as Error).message.includes("past") ? "Pick a month in the future." : (err as Error).message);
+      const m = (err as Error).message;
+      setError(m.includes("past") ? "Pick a month in the future." : m.startsWith("422") ? "Check the amount and month, then try again." : "Couldn't save the goal. Is the API running?");
     } finally {
       setBusy(false);
     }
@@ -72,9 +74,9 @@ function NewGoal({ onCreated, onClose }: { onCreated: () => void; onClose: () =>
         <label className="flex flex-col gap-1.5 text-xs text-muted">Target ($)
           <input className={input} type="number" min="1" step="0.01" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="12500" />
         </label>
-        <label className="flex flex-col gap-1.5 text-xs text-muted">By
-          <input className={input} type="month" value={due} onChange={(e) => setDue(e.target.value)} />
-        </label>
+        <div className="flex flex-col gap-1.5 text-xs text-muted">By
+          <MonthPicker value={due} onChange={setDue} min={currentMonth()} label="Choose month" />
+        </div>
         <label className="flex flex-col gap-1.5 text-xs text-muted">Already saved ($)
           <input className={input} type="number" min="0" step="0.01" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0" />
         </label>

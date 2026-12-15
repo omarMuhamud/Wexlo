@@ -78,3 +78,8 @@ def test_goals_are_private(client, anon_client):
     assert client.get(f"/api/goals/{g['id']}/what-if?monthly=10").status_code == 404
     assert client.post(f"/api/goals/{g['id']}/contributions", json={"amount": 5}).status_code == 404
     assert client.delete(f"/api/goals/{g['id']}").status_code == 404
+
+
+def test_month_only_target_date_accepted(client):
+    r = client.post("/api/goals/", json={"name": "Trip", "target_amount": 100, "target_date": "2030-01"})
+    assert r.status_code == 201 and r.json()["target_date"] == "2030-01-01"

@@ -3,7 +3,7 @@ the database stores integer cents. Conversion happens in the routers."""
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class GoalCreate(BaseModel):
@@ -12,6 +12,14 @@ class GoalCreate(BaseModel):
     target_amount: float = Field(gt=0)
     target_date: date
     saved_amount: float = Field(0, ge=0)  # already saved; logged as a "Starting balance" contribution
+
+    @field_validator("target_date", mode="before")
+    @classmethod
+    def month_means_first_day(cls, v):
+        """Accept "2028-01" (a month) as the 1st of that month."""
+        if isinstance(v, str) and len(v) == 7 and v[4] == "-":
+            return f"{v}-01"
+        return v
 
 
 class GoalRead(BaseModel):

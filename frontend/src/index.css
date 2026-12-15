@@ -65,6 +65,8 @@ body { overscroll-behavior-y: none; }
 }
 
 /* ---------- Glass ---------- */
+/* In the components layer so utilities (absolute, p-*, rounded-*) can override it. */
+@layer components {
 .glass {
   --mx: 50%; --my: 0%; --rx: 0deg; --ry: 0deg;
   position: relative;
@@ -85,6 +87,7 @@ body { overscroll-behavior-y: none; }
   will-change: transform;
 }
 .glass-tilt:hover { box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 36px 70px -30px rgb(0 0 0 / 0.9); }
+}
 
 .kbd {
   border: 1px solid rgb(255 255 255 / 0.12); border-bottom-width: 2px;
