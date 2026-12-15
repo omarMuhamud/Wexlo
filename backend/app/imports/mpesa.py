@@ -139,11 +139,13 @@ def _open_pdf(data: bytes, password: str | None):
 def _rows_from_tables(pdf) -> list[dict]:
     """Bordered tables (how Safaricom draws statements): keeps columns apart."""
     rows: list[dict] = []
+    header = None  # long statements carry on over many pages without repeating the header
     for page in pdf.pages:
         for table in page.extract_tables():
-            header = None
             for raw in table:
                 cells = [" ".join((c or "").split()) for c in raw]
+                if header and len(cells) != len(header) and not any(c.startswith("receipt") for c in (x.lower() for x in cells)):
+                    continue  # some other table (summary box), not a continuation
                 low = [c.lower() for c in cells]
                 if any(c.startswith("receipt") for c in low):
                     header = low

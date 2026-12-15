@@ -1,16 +1,17 @@
-import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Target } from "lucide-react";
+import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Store, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { CommandPalette } from "./CommandPalette";
 
 const NAV = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/transactions", label: "Transactions", icon: ListOrdered },
+  { to: "/", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+  { to: "/transactions", label: "Transactions", short: "Activity", icon: ListOrdered },
   { to: "/budgets", label: "Budgets", icon: PiggyBank },
   { to: "/reports", label: "Report", icon: BarChart3 },
   { to: "/goals", label: "Goals", icon: Target },
   { to: "/ask", label: "Ask", icon: Sparkles },
+  { to: "/business", label: "Business", icon: Store },
 ];
 
 function NavPill() {
@@ -132,7 +133,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <NavLink key={n.to} to={n.to} end={n.to === "/"}
               className={({ isActive }) => `flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-medium transition-colors ${isActive ? "text-lime" : "text-muted"}`}>
               <n.icon className="h-5 w-5" aria-hidden />
-              {n.label}
+              {"short" in n ? n.short : n.label}
             </NavLink>
           ))}
         </div>

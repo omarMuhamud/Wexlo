@@ -140,3 +140,11 @@ body { overscroll-behavior-y: none; }
 .sheet-enter { animation: sheet 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes sheet { from { transform: translateY(24px); opacity: 0; } }
 input[type="range"].wx-range { accent-color: var(--color-lime); height: 28px; }
+
+/* Business audit: printable one-pager */
+@media print {
+  .no-print, header, nav { display: none !important; }
+  body { background: #fff; color: #111; }
+  .glass { background: #fff !important; border: 1px solid #ddd !important; box-shadow: none !important; backdrop-filter: none !important; color: #111; }
+  .glass * { color: #111 !important; }
+}

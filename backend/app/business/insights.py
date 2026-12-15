@@ -283,8 +283,9 @@ def trends(rows: list[Row], first: date, last: date) -> list[Insight]:
         if cost_g - sales_g >= 10:
             out.append(Insight(
                 "cost_creep", "Stock costs growing faster than sales",
-                f"From {span}, stock purchases went up {cost_g}% but sales only {sales_g}%. "
-                "Margins are shrinking: check supplier prices or raise yours.",
+                f"From {span}, stock purchases went up {cost_g}% while sales "
+                + (f"only grew {sales_g}%. " if sales_g > 0 else "stayed flat. " if sales_g == 0 else f"fell {-sales_g}%. ")
+                + "Margins are shrinking: check supplier prices or raise yours.",
                 "watch",
                 [f"Sales: {kes(s0)} -> {kes(s1)} ({sales_g:+d}%)",
                  f"Stock purchases: {kes(c0)} -> {kes(c1)} ({cost_g:+d}%)"],
@@ -293,8 +294,8 @@ def trends(rows: list[Row], first: date, last: date) -> list[Insight]:
 
     # unusual jumps: the latest month far above that cost's own average
     for code in EXPENSES:
-        if code == "6900":
-            continue
+        if code == "6900" or (code == "5000" and any(i.key == "cost_creep" for i in out)):
+            continue  # unsorted spending has its own card; stock growth is already covered
         earlier = [by_month[m][code] for m in months[:-1]]
         avg = sum(earlier) // len(earlier)
         latest = by_month[m1][code]

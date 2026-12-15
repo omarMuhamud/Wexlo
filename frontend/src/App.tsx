@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import Ask from "./pages/Ask";
 import AuthScreen from "./pages/AuthScreen";
 import Budgets from "./pages/Budgets";
+import Business from "./pages/Business";
 import Dashboard from "./pages/Dashboard";
 import Goals from "./pages/Goals";
 import Reports from "./pages/Reports";
@@ -28,6 +29,7 @@ function Gate() {
         <Route path="/reports" element={<Reports />} />
         <Route path="/goals" element={<Goals />} />
         <Route path="/ask" element={<Ask />} />
+        <Route path="/business" element={<Business />} />
         <Route path="*" element={<Dashboard />} />
       </Routes>
     </Shell>

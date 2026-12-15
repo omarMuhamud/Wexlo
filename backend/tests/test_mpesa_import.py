@@ -128,3 +128,15 @@ def test_rejects_non_statements():
 ])
 def test_classify(details, kind):
     assert classify(details)[0] == kind
+
+
+def test_long_statement_over_many_pages():
+    """Safaricom tables run over many pages; the header is only on the first one."""
+    rows, bal = [], 0
+    for n in range(120):
+        bal += 10_000
+        rows.append((f"TM{n:08d}", f"2026-10-{1 + n // 5:02d} {8 + n % 5:02d}:00:00",
+                     f"Funds received from 0722***{n:03d} - CUSTOMER {n}", "COMPLETED", "100.00", "", f"{bal / 100:,.2f}"))
+    rows.reverse()
+    st = parse_statement(_pdf(rows, password="482913"), "statement.pdf", "482913")
+    assert len(st.transactions) == 120 and st.balance_breaks == 0
