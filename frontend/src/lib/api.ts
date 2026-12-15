@@ -2,10 +2,13 @@
 /** Fired when the session is missing or expired, so the app can show sign-in. */
 export const UNAUTHORIZED_EVENT = "wexlo:unauthorized";
 
+export const CURRENCY_KEY = "wexlo.currency";
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const chosen = localStorage.getItem(CURRENCY_KEY); // which currency's totals to show, if the user has several
   const res = await fetch(`/api${path}`, {
     credentials: "same-origin", // session lives in an httpOnly cookie
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(chosen ? { "X-Wexlo-Currency": chosen } : {}) },
     ...init,
   });
   if (res.status === 401 && !path.startsWith("/auth/")) {
@@ -50,7 +53,9 @@ export type MonthlyReport = {
   transaction_count: number;
 };
 
-export type Account = { id: number; name: string; type: string; balance: number; linked: boolean };
+export type Account = { id: number; name: string; type: string; balance: number; linked: boolean; currency: string };
+export type CurrencyInfo = { currency: string; available: string[] };
+export type PersonalImport = { imported_count: number; duplicate_count: number; skipped_count: number; period_start: string | null; period_end: string | null };
 export type PlaidItemStatus = { id: number; institution_name: string | null; last_synced_at: string | null; accounts: number };
 export type SyncResult = { items: number; accounts: number; added: number; modified: number; removed: number };
 

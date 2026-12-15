@@ -82,8 +82,18 @@ def client(anon_client, user):
 
 @pytest.fixture
 def account(db_session, user):
-    a = models.Account(user_id=user.id, name="Checking", type="checking", balance_cents=0)
+    a = models.Account(user_id=user.id, currency="USD", name="Checking", type="checking", balance_cents=0)
     db_session.add(a)
     db_session.commit()
     db_session.refresh(a)
     return a
+
+
+@pytest.fixture(autouse=True)
+def _usd_display():
+    """Most tests were written in dollars: show amounts as $ unless a test asks for KES."""
+    from app import currency
+
+    token = currency._working.set("USD")
+    yield
+    currency._working.reset(token)

@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Calculator, ChevronDown, Sparkles, Target
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { BankConnect } from "../components/BankConnect";
+import { MpesaImport } from "../components/MpesaImport";
 import { Glass } from "../components/Glass";
 import { GoalRing } from "../components/GoalRing";
 import { CountUpMoney } from "../components/Money";
@@ -199,7 +200,7 @@ function Briefing({ v }: { v: View }) {
       <div className="flex items-center gap-2 text-sm font-semibold text-lime">
         <Sparkles className="h-4 w-4" /> Your accountant
         <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-medium ${v.live ? "bg-teal/15 text-teal" : "border border-white/10 text-muted"}`}>
-          {v.live ? "live · sandbox" : "sample data"}
+          {v.live ? "live" : "sample data"}
         </span>
       </div>
       <p className="mt-4 max-w-3xl font-display text-2xl font-semibold leading-snug tracking-tight md:text-[34px] md:leading-[1.2]">{v.headline}</p>
@@ -232,7 +233,7 @@ export default function Dashboard() {
   const firstName = (user?.name ?? "there").split(" ")[0];
   const month = currentMonth();
   const { data: apiAccounts, reload: reloadAccounts } = useApi<Account[]>("/accounts/");
-  const linked = (apiAccounts ?? []).filter((a) => a.linked);
+  const linked = apiAccounts ?? []; // Plaid-linked banks and M-Pesa statement accounts
   const live = linked.length > 0;
   const rep = useApi<MonthlyReport>(live ? `/reports/monthly?month=${month}` : null);
   const prev = useApi<MonthlyReport>(live ? `/reports/monthly?month=${shiftMonth(month, -1)}` : null);
@@ -256,7 +257,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <Briefing key={String(v.live)} v={v} />
-      <BankConnect onSynced={reloadAll} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <BankConnect onSynced={reloadAll} />
+        <MpesaImport onImported={reloadAll} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Glass className="rise lg:col-span-3 md:p-8" style={{ ["--i" as string]: 2 }}>
@@ -324,7 +328,7 @@ export default function Dashboard() {
       </Glass>
 
       <p className="text-center text-xs text-muted/70">
-        {v.live ? "Every number here is computed from your linked sandbox bank." : "Dashboard uses sample data until your sandbox bank is linked."} Press <kbd className="kbd">⌘</kbd> <kbd className="kbd">K</kbd> to jump anywhere.
+        {v.live ? "Every number here is computed from your own accounts." : "Dashboard uses sample data until you add an M-Pesa statement or link a bank."} Press <kbd className="kbd">⌘</kbd> <kbd className="kbd">K</kbd> to jump anywhere.
       </p>
     </div>
   );

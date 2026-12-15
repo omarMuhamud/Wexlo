@@ -8,7 +8,7 @@ import { ErrorNote, PageHeader } from "../components/PageHeader";
 import { Skeleton } from "../components/Skeleton";
 import { api, type BudgetStatus } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
-import { type Cents, currentMonth, fmt, monthLabel, pct, shiftMonth, toCents } from "../lib/money";
+import { type Cents, currencySymbol, currentMonth, fmt, monthLabel, pct, shiftMonth, toCents } from "../lib/money";
 import { useApi } from "../lib/useApi";
 
 /** How far through the month we are, 0–100. Past months are 100. */
@@ -113,7 +113,7 @@ function AddBudget({ month, taken, onDone }: { month: string; taken: Set<string>
         <label className="flex w-40 flex-col gap-1.5 text-xs text-muted">
           Monthly limit
           <span className="flex items-center rounded-xl border border-white/10 bg-midnight/60 px-3 focus-within:ring-1 focus-within:ring-lime">
-            <span className="text-muted">$</span>
+            <span className="text-muted">{currencySymbol()}</span>
             <input type="number" min="1" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
               className="w-full bg-transparent px-1 py-2 text-sm text-ink tabular-nums focus:outline-none" placeholder="300" />
           </span>

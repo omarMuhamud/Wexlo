@@ -78,10 +78,10 @@ def main(reset: bool, wipe: bool = False) -> None:
         user = models.User(email=DEMO_EMAIL, name="Omar", password_hash=hash_password(DEMO_PASSWORD))
         db.add(user)
         db.flush()
-        checking = models.Account(user_id=user.id, name="Everyday checking", type="checking", balance_cents=421240)
-        card = models.Account(user_id=user.id, name="Credit card", type="credit", balance_cents=-354240)
+        checking = models.Account(user_id=user.id, currency="USD", name="Everyday checking", type="checking", balance_cents=421240)
+        card = models.Account(user_id=user.id, currency="USD", name="Credit card", type="credit", balance_cents=-354240)
         db.add_all([checking, card,
-                    models.Account(user_id=user.id, name="High-yield savings", type="savings", balance_cents=695000)])
+                    models.Account(user_id=user.id, currency="USD", name="High-yield savings", type="savings", balance_cents=695000)])
         db.flush()
 
         today = date.today()

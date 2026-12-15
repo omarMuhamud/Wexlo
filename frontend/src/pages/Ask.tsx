@@ -4,15 +4,17 @@ import { useSearchParams } from "react-router-dom";
 import { MathList } from "../components/MathList";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
 import { api, type AssistantStatus, type ChatMessage } from "../lib/api";
+import { getCurrency } from "../lib/money";
 import { useApi } from "../lib/useApi";
 
-const SUGGESTIONS = [
+const amt = (usd: number, kes: number) => (getCurrency() === "USD" ? `$${usd}` : `KES ${kes.toLocaleString("en-US")}`);
+const suggestions = () => [
   "How did I do last month?",
-  "Can I afford a $900 phone?",
+  `Can I afford a ${amt(900, 25000)} phone?`,
   "Am I on track for my goals?",
   "How much did I spend on dining this month?",
   "What were my biggest expenses this month?",
-  "What if I invest $200 a month for 10 years?",
+  `What if I invest ${amt(200, 5000)} a month for 10 years?`,
 ];
 
 function sourceNote(m: ChatMessage): string {
@@ -153,7 +155,7 @@ export default function Ask() {
             <p className="font-display text-xl font-semibold">I answer from your own transactions, budgets and goals.</p>
             <p className="mt-1 text-sm text-muted">Every number is computed by Wexlo, never guessed, and you can open the math on any answer.</p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {suggestions().map((s) => (
                 <button key={s} onClick={() => send(s)}
                   className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm text-ink transition-colors hover:border-lime/40 hover:bg-lime/10">
                   {s}

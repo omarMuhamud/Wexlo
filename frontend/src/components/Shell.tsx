@@ -1,6 +1,7 @@
 import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Store, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { CURRENCY_KEY } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { CommandPalette } from "./CommandPalette";
 
@@ -75,6 +76,7 @@ function UserMenu() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const { currencies } = useAuth();
   const location = useLocation();
 
   useEffect(() => {
@@ -110,6 +112,17 @@ export function Shell({ children }: { children: ReactNode }) {
           </NavLink>
           <NavPill />
           <div className="flex items-center gap-2">
+            {currencies.available.length > 1 && (
+              <div role="group" aria-label="Show amounts in" className="flex rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-xs">
+                {currencies.available.map((c) => (
+                  <button key={c} aria-pressed={c === currencies.currency}
+                    onClick={() => { localStorage.setItem(CURRENCY_KEY, c); window.location.reload(); }}
+                    className={`rounded-full px-2.5 py-1 font-medium ${c === currencies.currency ? "bg-white/[0.1] text-ink" : "text-muted hover:text-ink"}`}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+            )}
             <button onClick={() => setPaletteOpen(true)}
               className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-sm text-muted backdrop-blur transition-colors hover:text-ink"
               aria-label="Open command palette">

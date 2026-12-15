@@ -24,26 +24,26 @@ log = logging.getLogger("wexlo.assistant")
 DISCLAIMER = "General education based on your own numbers, not financial, tax or investment advice."
 
 HELP = ("I'm your Wexlo accountant. Ask me about your money, for example: "
-        "\"How much did I spend on groceries last month?\", \"Can I afford a $900 phone?\", "
-        "\"Am I on track for my goals?\" or \"What if I invest $200 a month?\"")
+        "\"How much did I spend on groceries last month?\", \"Can I afford a 9,000 phone?\", "
+        "\"Am I on track for my goals?\" or \"What if I invest 2,000 a month?\"")
 
 _FINANCE_WORDS = re.compile(
     r"spen[dt]|money|income|earn|save|saving|budget|goal|afford|cost|buy|invest|pay|bill|rent|month|"
-    r"week|year|expens|categor|cash|balance|account|\$|\d|on track|how much|kept|left|over",
+    r"week|year|expens|categor|cash|balance|account|\$|kes|ksh|shilling|\d|on track|how much|kept|left|over",
     re.I,
 )
 
 ROUTER_SYSTEM = (
     "You route questions for Wexlo, a personal finance app. Today is {today}. "
     "Call exactly one tool that answers the user's latest question, filling its arguments from the question "
-    "(dollar amounts as plain numbers, months as YYYY-MM). Never answer with your own numbers. "
+    "(money amounts as plain numbers, months as YYYY-MM). Never answer with your own numbers. "
     "If the question is not about the user's money, reply with the single word NONE."
 )
 
 PHRASE_SYSTEM = (
     "You are Wexlo's AI accountant. Rewrite DRAFT as a warm, plain-language reply to the user's question in "
     "1 to 4 short sentences. Rules: only use numbers that appear in DRAFT or FACTS, written exactly the same way "
-    "(for example $1,450). Never calculate, round, estimate or add a number, percentage or date. Keep every "
+    "(for example KES 1,450 or $1,450). Never calculate, round, estimate or add a number, percentage or date. Keep every "
     "warning from DRAFT. Do not add financial, tax or investment advice. Reply with the answer text only."
 )
 

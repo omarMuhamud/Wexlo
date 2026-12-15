@@ -20,7 +20,7 @@ from typing import Any, Callable
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models
+from app import currency, models
 from app.goal_engine import GoalInput, MathStep, build_plan, ceil_div, month_label, months_phrase, what_if
 from app.money import month_bounds, previous_month
 from app.routers.budgets import NON_SPENDING, spent_by_category_cents
@@ -47,12 +47,8 @@ class ToolError(ValueError):
 
 # ---------- formatting (display only) ----------
 def say(cents: int) -> str:
-    """$1,234 when whole dollars, else $1,234.56. Negative as -$12."""
-    sign = "-" if cents < 0 else ""
-    c = abs(cents)
-    if c % 100 == 0:
-        return f"{sign}${c // 100:,}"
-    return f"{sign}${c // 100:,}.{c % 100:02d}"
+    """$1,234 or KES 1,234 (cents only when present), in the working currency."""
+    return currency.money(cents)
 
 
 def _month_key(d: date) -> str:
@@ -86,11 +82,11 @@ def _in_progress(month: str, today: date) -> bool:
 
 def _cents(amount: Any, what: str = "amount") -> int:
     try:
-        d = Decimal(str(amount).replace(",", "").replace("$", "").strip())
+        d = Decimal(re.sub(r"(?i)kes|ksh|sh\.?|\$|,", "", str(amount)).strip())
     except Exception:
-        raise ToolError(f"I need a dollar {what}, like $250.")
-    if d <= 0 or d > Decimal("10000000"):
-        raise ToolError(f"I need a dollar {what} above $0.")
+        raise ToolError(f"I need an {what}, like {say(25000)}.")
+    if d <= 0 or d > Decimal("1000000000"):
+        raise ToolError(f"I need an {what} above zero.")
     return int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
@@ -98,7 +94,7 @@ def _user_categories(db: Session, user_id: int) -> list[str]:
     rows = (
         db.query(func.lower(models.Transaction.category))
         .join(models.Account)
-        .filter(models.Account.user_id == user_id, models.Transaction.category.isnot(None))
+        .filter(currency.owned(db, user_id), models.Transaction.category.isnot(None))
         .distinct()
         .all()
     )
@@ -146,7 +142,7 @@ def match_goal(name: str, goals: list[models.Goal]) -> models.Goal | None:
 
 
 def _cash_cents(db: Session, user_id: int) -> int:
-    rows = db.query(models.Account).filter_by(user_id=user_id).all()
+    rows = db.query(models.Account).filter(currency.owned(db, user_id)).all()
     return sum(a.balance_cents or 0 for a in rows if (a.type or "").lower() in CASH_TYPES)
 
 
@@ -206,7 +202,7 @@ def category_spending(db: Session, user: models.User, today: date, category: str
 
 def can_afford(db: Session, user: models.User, today: date, amount: Any = None, item: str | None = None) -> ToolResult:
     if amount in (None, ""):
-        raise ToolError("How much does it cost? Ask me something like \"Can I afford a $1,200 laptop?\"")
+        raise ToolError("How much does it cost? Ask me something like \"Can I afford a 12,000 laptop?\"")
     price = _cents(amount, "price")
     what = f"the {item.strip()} ({say(price)})" if item and item.strip() else say(price)
     cash = _cash_cents(db, user.id)
@@ -361,7 +357,7 @@ def largest_expenses(db: Session, user: models.User, today: date, month: str | N
     q = (
         db.query(models.Transaction)
         .join(models.Account)
-        .filter(models.Account.user_id == user.id, models.Transaction.date.between(start, end),
+        .filter(currency.owned(db, user.id), models.Transaction.date.between(start, end),
                 models.Transaction.amount_cents < 0,
                 func.coalesce(func.lower(models.Transaction.category), "").notin_(NON_SPENDING))
     )
@@ -392,7 +388,7 @@ def _future_value(monthly_cents: int, months: int, rate_bp: int) -> int:
 
 def invest_what_if(db: Session, user: models.User, today: date, monthly: Any = None, years: Any = 10) -> ToolResult:
     if monthly in (None, ""):
-        raise ToolError("How much a month would you invest? Try \"What if I invest $200 a month?\"")
+        raise ToolError("How much a month would you invest? Try \"What if I invest 2,000 a month?\"")
     cents = _cents(monthly, "monthly amount")
     try:
         y = int(years or 10)

@@ -86,6 +86,8 @@ def upsert_accounts(db: Session, item: models.PlaidItem, accounts) -> dict[str, 
         if item.institution_name:
             row.name = f"{item.institution_name} {_get(acct, 'name', '')}".strip()
         row.type = acct_type
+        code = _get(_get(acct, "balances", {}), "iso_currency_code")
+        row.currency = str(code).upper()[:3] if code else "USD"  # Plaid covers US banks
         current = _get(_get(acct, "balances", {}), "current")
         if current is not None:
             cents = dollars_to_cents(float(current))

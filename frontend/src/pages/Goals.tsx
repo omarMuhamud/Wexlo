@@ -11,7 +11,7 @@ import { ProjectionChart } from "../components/ProjectionChart";
 import { Skeleton } from "../components/Skeleton";
 import { api, type Contribution, type GoalPlan, type GoalStatus, type Plan, type WhatIf } from "../lib/api";
 import { categoryLabel } from "../lib/categories";
-import { currentMonth, fmt, pct, toCents } from "../lib/money";
+import { currencySymbol, currentMonth, fmt, pct, toCents } from "../lib/money";
 import { useApi } from "../lib/useApi";
 
 const TONES = ["#c6f135", "#2dd4bf", "#f5c518", "#a78bfa", "#ff8a5c"];
@@ -130,7 +130,7 @@ function WhatIfPanel({ g, tone, capacity }: { g: GoalPlan; tone: string; capacit
           <span className="font-display font-semibold tabular-nums">{fmt(monthly, { whole: true })}</span></span>
         <input className="wx-range w-full" type="range" min={0} max={max} step={500} value={monthly}
           onChange={(e) => setMonthly(Number(e.target.value))} aria-label="Monthly amount" />
-        <span className="flex justify-between text-[11px] text-muted"><span>$0</span>
+        <span className="flex justify-between text-[11px] text-muted"><span>{fmt(0)}</span>
           <button type="button" onClick={() => setMonthly(required)} className="text-ink/80 underline-offset-2 hover:underline">needed: {fmt(required, { whole: true })}</button>
           <span>{fmt(max, { whole: true })}</span></span>
       </label>
@@ -244,7 +244,7 @@ function GoalSheet({ g, tone, capacity, onClose, onChanged, onMilestone }: {
               <div className="mb-2 text-sm font-medium">Log money set aside</div>
               <div className="flex gap-2">
                 <span className="flex flex-1 items-center rounded-xl border border-white/10 bg-midnight/60 px-3 focus-within:ring-1 focus-within:ring-lime">
-                  <span className="text-muted">$</span>
+                  <span className="text-muted">{currencySymbol()}</span>
                   <input type="number" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="200"
                     aria-label="Amount" className="w-full bg-transparent px-1 py-2 text-sm tabular-nums focus:outline-none" />
                 </span>

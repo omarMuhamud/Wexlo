@@ -13,14 +13,19 @@ from app.money import previous_month
 MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 MONTHS.update({name.lower(): i for i, name in enumerate(calendar.month_abbr) if name})
 
-_AMOUNT = re.compile(r"\$\s?(\d[\d,]*(?:\.\d{1,2})?)\s*(k\b)?|(\d[\d,]*(?:\.\d{1,2})?)\s*(k\b|dollars|bucks)", re.I)
+_AMOUNT = re.compile(
+    r"(?:\$|\bkes\.?|\bksh\.?|\bsh\.?)\s?(\d[\d,]*(?:\.\d{1,2})?)\s*(k\b)?"
+    r"|(\d[\d,]*(?:\.\d{1,2})?)\s*(k\b|dollars|bucks|bob|shillings?|kes\b|ksh\b|/=)", re.I)
 _YEARS = re.compile(r"(\d{1,2})\s*(?:years?|yrs?)", re.I)
 
 
 def find_amount(text: str) -> float | None:
     m = _AMOUNT.search(text)
-    if not m:
-        return None
+    if not m:  # a bare amount: "a 9,000 phone", "invest 2000 a month" (not years, months or dates)
+        bare = re.search(r"(?<![\d/-])(\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d{1,2})?(?![\d/-])(?!\s*(?:years?|yrs?|months?))", text, re.I)
+        if not bare or re.fullmatch(r"(19|20)\d\d", bare.group(1)):
+            return None
+        return float(bare.group(0).replace(",", ""))
     raw = (m.group(1) or m.group(3)).replace(",", "")
     val = float(raw)
     if (m.group(2) or (m.group(4) or "")).lower() == "k":

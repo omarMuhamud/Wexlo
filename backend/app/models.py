@@ -39,6 +39,8 @@ class Account(Base):
     name = Column(String, nullable=False)  # e.g. "Chase Checking"
     type = Column(String, nullable=False)  # checking | savings | credit | investment | loan
     balance_cents = Column(BigInteger, default=0)
+    # ISO code. KES by default (most users are in Kenya); Plaid accounts take Plaid's code (USD).
+    currency = Column(String(3), nullable=False, default="KES", server_default="KES")
     created_at = Column(DateTime, server_default=func.now())
 
     user = relationship("User", back_populates="accounts")

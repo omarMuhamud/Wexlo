@@ -153,8 +153,9 @@ def build_plan(goals: list[GoalInput], monthly_net_cents: list[int], today: date
 
 
 def money(cents: int) -> str:
-    """Display only."""
-    return f"${cents / 100:,.2f}"
+    """Display only, in the working currency."""
+    from app.currency import money as _money
+    return _money(cents)
 
 
 def fmt_div(cents: int, n: int) -> str:

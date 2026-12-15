@@ -1,13 +1,14 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import settings
+from app.currency import use_currency
 from app.database import engine
 from app.migrate import run_migrations
 from app.routers import accounts, assistant, auth, budgets, business, goals, plaid, reports, transactions
@@ -55,14 +56,16 @@ if settings.ALLOWED_ORIGINS:
         allow_headers=["Content-Type", "Authorization"],
     )
 
+# personal-app routes work in one currency per request (see app/currency.py)
+PERSONAL = [Depends(use_currency)]
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
-app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
-app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
-app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"])
-app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
-app.include_router(accounts.router, prefix="/api/accounts", tags=["accounts"])
+app.include_router(goals.router, prefix="/api/goals", tags=["goals"], dependencies=PERSONAL)
+app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"], dependencies=PERSONAL)
+app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"], dependencies=PERSONAL)
+app.include_router(reports.router, prefix="/api/reports", tags=["reports"], dependencies=PERSONAL)
+app.include_router(accounts.router, prefix="/api/accounts", tags=["accounts"], dependencies=PERSONAL)
 app.include_router(plaid.router, prefix="/api/plaid", tags=["plaid"])
-app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"])
+app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"], dependencies=PERSONAL)
 app.include_router(business.router, prefix="/api/business", tags=["business"])
 
 

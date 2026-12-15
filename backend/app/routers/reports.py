@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import currency, models, schemas
 from app.database import get_db
 from app.security import current_user
 from app.money import cents_to_dollars, month_bounds, previous_month
@@ -24,7 +24,7 @@ def monthly_report(
     base = (
         db.query(models.Transaction)
         .join(models.Account)
-        .filter(models.Account.user_id == user_id, models.Transaction.date.between(start, end))
+        .filter(currency.owned(db, user_id), models.Transaction.date.between(start, end))
     )
     income_cents = int(
         base.filter(

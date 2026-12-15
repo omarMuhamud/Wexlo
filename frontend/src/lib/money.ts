@@ -8,17 +8,30 @@ export function toCents(dollars: number): Cents {
   return Math.round(dollars * 100);
 }
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const usdWhole = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0,
-});
+/**
+ * The currency totals are shown in (KES by default; the API picks it per user,
+ * see backend app/currency.py). Set at sign-in by the auth provider.
+ */
+let currency = "KES";
+export function setCurrency(code: string) {
+  currency = code;
+}
+export function getCurrency(): string {
+  return currency;
+}
+/** "$" or "KES": for input prefixes. */
+export function currencySymbol(): string {
+  return currency === "USD" ? "$" : currency;
+}
 
-/** Format integer cents for display. Division here is display-only. */
+const digits = (whole: boolean) =>
+  new Intl.NumberFormat("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
+
+/** Format integer cents for display. Division here is display-only. Shillings drop ".00". */
 export function fmt(cents: Cents, opts: { whole?: boolean; sign?: boolean } = {}): string {
-  const f = opts.whole ? usdWhole : usd;
-  const s = f.format(Math.abs(cents) / 100);
+  const whole = opts.whole || (currency !== "USD" && Math.abs(cents) % 100 === 0);
+  const n = digits(!!whole).format(Math.abs(cents) / 100);
+  const s = currency === "USD" ? `$${n}` : `${currency} ${n}`;
   if (cents < 0) return `−${s}`;
   if (opts.sign && cents > 0) return `+${s}`;
   return s;

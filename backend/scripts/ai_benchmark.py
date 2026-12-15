@@ -51,7 +51,7 @@ def seed(db) -> models.User:
     u = models.User(email="bench@wexlo.local", name="Bench")
     db.add(u)
     db.flush()
-    a = models.Account(user_id=u.id, name="Checking", type="checking", balance_cents=400_000)
+    a = models.Account(user_id=u.id, currency="USD", name="Checking", type="checking", balance_cents=400_000)
     db.add(a)
     db.flush()
     for y, m in ((2026, 12), (2027, 1), (2027, 2), (2027, 3)):

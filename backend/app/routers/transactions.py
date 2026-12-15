@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import currency, models, schemas
 from app.database import get_db
 from app.security import current_user
 from app.money import cents_to_dollars, dollars_to_cents, month_bounds
@@ -41,7 +41,7 @@ def list_transactions(
     db: Session = Depends(get_db),
     user: models.User = Depends(current_user),
 ):
-    query = db.query(models.Transaction).join(models.Account).filter(models.Account.user_id == user.id)
+    query = db.query(models.Transaction).join(models.Account).filter(currency.owned(db, user.id))
     if account_id is not None:
         query = query.filter(models.Transaction.account_id == account_id)
     if month:
@@ -69,7 +69,7 @@ def list_transactions(
 
 @router.get("/categories", response_model=list[str])
 def list_categories(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    query = db.query(models.Transaction.category).join(models.Account).distinct().filter(models.Account.user_id == user.id)
+    query = db.query(models.Transaction.category).join(models.Account).distinct().filter(currency.owned(db, user.id))
     return sorted(c for (c,) in query.all() if c)
 
 

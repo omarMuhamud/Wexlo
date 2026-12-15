@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import currency, models, schemas
 from app.database import get_db
 from app.goal_engine import GoalInput, build_plan, what_if
 from app.money import cents_to_dollars, dollars_to_cents, month_bounds, previous_month
@@ -122,7 +122,7 @@ def _tx_sum(db: Session, user_id: int, month: str, positive: bool) -> int:
         db.query(func.coalesce(func.sum(models.Transaction.amount_cents), 0))
         .join(models.Account)
         .filter(
-            models.Account.user_id == user_id,
+            currency.owned(db, user_id),
             models.Transaction.date.between(start, end),
             func.coalesce(func.lower(models.Transaction.category), "").notin_(NON_SPENDING),
             (models.Transaction.amount_cents > 0) if positive else (models.Transaction.amount_cents < 0),
@@ -152,7 +152,7 @@ def _category_avg(db: Session, user_id: int, category: str, today: date) -> int 
         s = (
             db.query(func.coalesce(func.sum(models.Transaction.amount_cents), 0))
             .join(models.Account)
-            .filter(models.Account.user_id == user_id, models.Transaction.date.between(start, end),
+            .filter(currency.owned(db, user_id), models.Transaction.date.between(start, end),
                     func.lower(models.Transaction.category) == category.lower(), models.Transaction.amount_cents < 0)
             .scalar()
         )

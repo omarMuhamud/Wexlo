@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import currency, models, schemas
 from app.database import get_db
 from app.security import current_user
 from app.money import cents_to_dollars, dollars_to_cents, month_bounds
@@ -24,7 +24,7 @@ def spent_by_category_cents(db: Session, user_id: int, month: str) -> dict[str, 
         db.query(func.lower(models.Transaction.category), func.sum(models.Transaction.amount_cents))
         .join(models.Account)
         .filter(
-            models.Account.user_id == user_id,
+            currency.owned(db, user_id),
             models.Transaction.date.between(start, end),
             models.Transaction.amount_cents < 0,
             func.coalesce(func.lower(models.Transaction.category), "").notin_(NON_SPENDING),
