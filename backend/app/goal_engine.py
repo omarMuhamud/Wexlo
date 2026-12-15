@@ -7,7 +7,7 @@ later the AI accountant) can show its work instead of asserting numbers.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 
 @dataclass
@@ -131,7 +131,7 @@ def build_plan(goals: list[GoalInput], monthly_net_cents: list[int], today: date
             n = ceil_div(remaining, allocated)
             projected = add_months(today, n - 1)
             math += [MathStep("Your capacity can fund", allocated),
-                     MathStep(f"At that pace ({fmt_div(remaining, allocated)})", value=f"{n} months → {month_label(projected)}")]
+                     MathStep(f"At that pace ({money(remaining)} ÷ {money(allocated)}, rounded up)", value=f"{n} months → {month_label(projected)}")]
         else:
             status, projected = "at_risk", None
             math.append(MathStep("Your capacity can fund", 0))
@@ -148,8 +148,13 @@ def build_plan(goals: list[GoalInput], monthly_net_cents: list[int], today: date
     return Plan(cap, len(monthly_net_cents), total_required, shortfall, plans, plan_math)
 
 
+def money(cents: int) -> str:
+    """Display only."""
+    return f"${cents / 100:,.2f}"
+
+
 def fmt_div(cents: int, n: int) -> str:
-    return f"${cents / 100:,.2f} ÷ {n}"
+    return f"{money(cents)} ÷ {n}"
 
 
 @dataclass
@@ -177,11 +182,13 @@ def what_if(g: GoalInput, monthly_cents: int, today: date, extra_cents: int = 0,
     n = ceil_div(remaining, monthly)
     finish = add_months(today, n - 1)
     on_time = finish <= g.target_date
-    math.append(MathStep(f"Months ({fmt_div(remaining, monthly)}, rounded up)", value=str(n)))
+    math.append(MathStep(f"Months ({money(remaining)} ÷ {money(monthly)}, rounded up)", value=str(n)))
     math.append(MathStep("Finish", value=month_label(finish)))
-    points = [(add_months(today, 0).replace(day=1), g.saved_cents)]
+    # Point 0 is today; point i is the last day of the i-th month of saving,
+    # so the final point falls inside the reported finish month.
+    points = [(today, g.saved_cents)]
     saved = g.saved_cents
     for i in range(1, n + 1):
         saved = min(g.target_cents, saved + monthly)
-        points.append((add_months(today, i), saved))
+        points.append((add_months(today, i) - timedelta(days=1), saved))
     return WhatIf(monthly, n, finish, on_time, points, math)

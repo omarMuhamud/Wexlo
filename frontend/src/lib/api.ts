@@ -55,3 +55,39 @@ export type PlaidItemStatus = { id: number; institution_name: string | null; las
 export type SyncResult = { items: number; accounts: number; added: number; modified: number; removed: number };
 
 export type Me = { id: number; name: string; email: string };
+
+export type Step = { label: string; amount: number | null; value: string | null };
+export type GoalStatus = "on_track" | "at_risk" | "done" | "overdue";
+export type GoalPlan = {
+  id: number;
+  name: string;
+  target_amount: number;
+  saved_amount: number;
+  target_date: string;
+  remaining_amount: number;
+  months_left: number;
+  required_monthly: number;
+  allocated_monthly: number;
+  status: GoalStatus;
+  pace_amount: number;
+  projected_date: string | null;
+  math: Step[];
+};
+export type Plan = {
+  capacity_monthly: number | null;
+  capacity_months: number;
+  total_required_monthly: number;
+  shortfall_monthly: number;
+  goals: GoalPlan[];
+  math: Step[];
+};
+export type WhatIf = {
+  monthly: number;
+  months: number | null;
+  finish: string | null;
+  on_time: boolean | null;
+  projection: [string, number][];
+  category_avg_monthly: number | null;
+  math: Step[];
+};
+export type Contribution = { id: number; amount: number; date: string; note: string | null };

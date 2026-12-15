@@ -6,9 +6,9 @@ import { Glass } from "../components/Glass";
 import { GoalRing } from "../components/GoalRing";
 import { CountUpMoney } from "../components/Money";
 import { type FlowOut, MoneyFlow } from "../components/MoneyFlow";
-import type { Account, BudgetStatus, MonthlyReport } from "../lib/api";
+import type { Account, BudgetStatus, MonthlyReport, Plan } from "../lib/api";
 import { categoryLabel, categoryTone } from "../lib/categories";
-import { type Cents, currentMonth, fmt, monthsToGo, pct, shiftMonth, toCents } from "../lib/money";
+import { type Cents, currentMonth, fmt, pct, shiftMonth, toCents } from "../lib/money";
 import { computeDashboard, SAMPLE_ACCOUNTS, SAMPLE_GOALS } from "../lib/sample";
 import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/useApi";
@@ -86,9 +86,8 @@ function sampleView(name: string): View {
   };
 }
 
-type ApiGoal = { id: number; name: string; target_amount: number; saved_amount: number; monthly_amount: number | null };
-
-function liveView(name: string, accounts: Account[], rep: MonthlyReport, prev: MonthlyReport | null, budgets: BudgetStatus[], goals: ApiGoal[]): View {
+function liveView(name: string, accounts: Account[], rep: MonthlyReport, prev: MonthlyReport | null, budgets: BudgetStatus[], plan: Plan | null): View {
+  const goals = plan?.goals ?? [];
   const income = toCents(rep.income_amount);
   const spent = toCents(rep.spent_amount);
   const kept = income - spent;
@@ -112,7 +111,21 @@ function liveView(name: string, accounts: Account[], rep: MonthlyReport, prev: M
     ] },
   ];
   let sub: ReactNode = null;
-  if (over) {
+  const risky = goals.find((g) => g.status === "at_risk");
+  const fmtMonth = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  if (risky && plan) {
+    sub = risky.projected_date ? (
+      <>Your <span className="text-ink">{risky.name}</span> goal is at risk: at the pace you can afford it lands in <span className="text-gold">{fmtMonth(risky.projected_date)}</span>, not {fmtMonth(risky.target_date)}.</>
+    ) : (
+      <>Your <span className="text-ink">{risky.name}</span> goal isn't funded yet: earlier goals use up what you've been keeping each month.</>
+    );
+    math.push({ title: `${risky.name} goal`, rows: [
+      ...(plan.capacity_monthly != null ? [{ label: "You keep per month (avg)", cents: toCents(plan.capacity_monthly) }] : []),
+      { label: "All goals need per month", cents: toCents(plan.total_required_monthly) },
+      { label: `${risky.name} needs`, cents: toCents(risky.required_monthly) },
+      { label: `${risky.name} gets`, cents: toCents(risky.allocated_monthly), strong: true },
+    ] });
+  } else if (over) {
     sub = <>{categoryLabel(over.category)} is <span className="text-ink">{fmt(over.spent - over.limit, { whole: true })} over</span> its {fmt(over.limit, { whole: true })} budget.</>;
     math.push({ title: `${categoryLabel(over.category)} budget`, rows: [
       { label: "Spent", cents: over.spent }, { label: "Budget", cents: over.limit }, { label: "Over by", cents: over.spent - over.limit, strong: true },
@@ -166,13 +179,13 @@ function liveView(name: string, accounts: Account[], rep: MonthlyReport, prev: M
     goals: goals.map((g, i) => {
       const saved = toCents(g.saved_amount);
       const target = toCents(g.target_amount);
-      const monthly = g.monthly_amount != null ? toCents(g.monthly_amount) : 0;
-      const months = monthsToGo(target - saved, monthly);
+      const monthly = toCents(g.required_monthly);
       return {
         name: g.name, saved, target, pct: pct(saved, target), tone: GOAL_TONES[i % GOAL_TONES.length],
-        detail: monthly > 0 && Number.isFinite(months)
-          ? <><span className="text-ink">{months} mo</span> to go at {fmt(monthly, { whole: true })}/mo</>
-          : <>No monthly plan yet</>,
+        detail: g.status === "done" ? <span className="text-teal">Done</span>
+          : g.status === "at_risk" ? <span className="text-gold">At risk{g.projected_date ? ` · ${fmtMonth(g.projected_date)}` : ""}</span>
+          : g.status === "overdue" ? <span className="text-coral">Past due</span>
+          : <><span className="text-ink">{fmt(monthly, { whole: true })}/mo</span> · on track</>,
       };
     }),
   };
@@ -224,17 +237,18 @@ export default function Dashboard() {
   const rep = useApi<MonthlyReport>(live ? `/reports/monthly?month=${month}` : null);
   const prev = useApi<MonthlyReport>(live ? `/reports/monthly?month=${shiftMonth(month, -1)}` : null);
   const budgets = useApi<BudgetStatus[]>(live ? `/budgets/?month=${month}` : null);
-  const goals = useApi<ApiGoal[]>(live ? "/goals/" : null);
+  const plan = useApi<Plan>(live ? "/goals/plan" : null);
 
   function reloadAll() {
     reloadAccounts();
     rep.reload();
     prev.reload();
     budgets.reload();
+    plan.reload();
   }
 
   const v: View = live && rep.data
-    ? liveView(firstName, linked, rep.data, prev.data, budgets.data ?? [], goals.data ?? [])
+    ? liveView(firstName, linked, rep.data, prev.data, budgets.data ?? [], plan.data)
     : sampleView(firstName);
   const diff = v.netChangePrev != null ? v.netChange - v.netChangePrev : null;
   const up = v.netChange >= 0;
@@ -292,7 +306,7 @@ export default function Dashboard() {
           <Link to="/goals" className="text-sm text-muted hover:text-ink">All goals →</Link>
         </div>
         {v.goals.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">No goals yet. The goal planner arrives in M2.</p>
+          <p className="mt-4 text-sm text-muted">No goals yet. <Link to="/goals" className="text-ink underline-offset-4 hover:underline">Set your first one</Link> and Wexlo builds the monthly plan.</p>
         ) : (
           <div className="mt-5 grid gap-4 md:grid-cols-3">
             {v.goals.map((g) => (
