@@ -7,10 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class GoalCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=80)
     kind: str = "savings"
-    target_amount: float
+    target_amount: float = Field(gt=0)
     target_date: date
+    saved_amount: float = Field(0, ge=0)  # already saved; logged as a "Starting balance" contribution
 
 
 class GoalRead(BaseModel):

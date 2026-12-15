@@ -55,12 +55,12 @@ def test_goals_require_sign_in(anon_client):
 
 
 def test_money_helpers_use_integer_math():
+    from app.goal_engine import ceil_div
     from app.money import dollars_to_cents
-    from app.routers.goals import split_evenly_cents
 
     assert dollars_to_cents(0.1 + 0.2) == 30
     assert dollars_to_cents(19.99) == 1999
     assert dollars_to_cents(1234.565) == 123457
-    assert split_evenly_cents(1000, 3) == 333
-    assert split_evenly_cents(1001, 2) == 501
-    assert split_evenly_cents(1250000, 1) == 1250000
+    assert ceil_div(1000, 3) == 334  # round up so the target is actually reached
+    assert ceil_div(1001, 2) == 501
+    assert ceil_div(1250000, 1) == 1250000

@@ -118,3 +118,17 @@ class PlaidItem(Base):
     transactions_cursor = Column(Text, nullable=True)  # /transactions/sync cursor
     last_synced_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+
+class GoalContribution(Base):
+    """Money set aside toward a goal (approved by Omar, M2). Wexlo only records
+    it; it never moves money. Negative amounts are withdrawals."""
+
+    __tablename__ = "goal_contributions"
+
+    id = Column(Integer, primary_key=True)
+    goal_id = Column(Integer, ForeignKey("goals.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount_cents = Column(Integer, nullable=False)
+    date = Column(Date, nullable=False)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())

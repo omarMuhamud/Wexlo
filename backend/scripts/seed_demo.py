@@ -65,7 +65,7 @@ def main(reset: bool, wipe: bool = False) -> None:
     db = SessionLocal()
     try:
         if reset or wipe:
-            for m in (models.Transaction, models.Budget, models.Goal, models.PlaidItem, models.Account, models.InvestmentHolding, models.User):
+            for m in (models.Transaction, models.Budget, models.GoalContribution, models.Goal, models.PlaidItem, models.Account, models.InvestmentHolding, models.User):
                 db.query(m).delete()
             db.commit()
         if wipe:
@@ -97,8 +97,12 @@ def main(reset: bool, wipe: bool = False) -> None:
             ("Kenya trip fund", 180000, 200000, 20000, 1),
         ]:
             y, m = divmod(today.month - 1 + months_out, 12)
-            db.add(models.Goal(user_id=user.id, name=name, target_cents=target, saved_cents=saved,
-                               monthly_cents=monthly, target_date=date(today.year + y, m + 1, 1)))
+            goal = models.Goal(user_id=user.id, name=name, target_cents=target, saved_cents=saved,
+                               monthly_cents=monthly, target_date=date(today.year + y, m + 1, 1))
+            db.add(goal)
+            db.flush()
+            db.add(models.GoalContribution(goal_id=goal.id, amount_cents=saved, date=today - timedelta(days=40),
+                                           note="Starting balance"))
         db.commit()
         n = db.query(models.Transaction).count()
         print(f"Seeded {n} transactions across {last_month} and {this_month}.")
