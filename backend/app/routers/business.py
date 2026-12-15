@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import ledger
+from app.business import insights, ledger
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars
@@ -192,3 +192,13 @@ def categorize(business_id: int, entry_id: int, body: CategorizeIn, db: Session 
         raise HTTPException(status_code=422, detail=str(e))
     db.refresh(entry)
     return _entry_read(entry, {a.id: a for a in accts.values()}, accts[ledger.MPESA].id)
+
+
+@router.get("/{business_id}/audit")
+def gap_audit(business_id: int, start: date | None = None, end: date | None = None,
+              db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """The one-page gap audit. Amounts are in cents (KES) and every insight lists its math."""
+    biz = owner_only(db, user, business_id)
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="Start must be before end")
+    return insights.audit(db, biz, start, end)
