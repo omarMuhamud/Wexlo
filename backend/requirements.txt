@@ -11,3 +11,5 @@ python-jose[cryptography]>=3.3
 bcrypt>=4.1  # password hashing (passlib dropped: breaks with bcrypt 5)
 alembic>=1.13
 psycopg[binary]>=3.2  # Postgres driver (production / DATABASE_URL=postgresql://...)
+pdfplumber>=0.11  # M-Pesa statement PDFs
+openpyxl>=3.1  # M-Pesa business portal Excel exports
