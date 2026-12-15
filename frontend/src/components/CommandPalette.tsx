@@ -18,6 +18,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: "budgets", label: "Go to Budgets", hint: "Monthly caps", run: () => navigate("/budgets") },
       { id: "report", label: "Go to Monthly report", hint: "Spending by category", run: () => navigate("/reports") },
       { id: "goals", label: "Go to Goals", hint: "What you're saving for", run: () => navigate("/goals") },
+      { id: "ask", label: "Go to Ask Wexlo", hint: "Your AI accountant", run: () => navigate("/ask") },
     ],
     [navigate],
   );
@@ -25,6 +26,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const matched = needle ? commands.filter((c) => c.label.toLowerCase().includes(needle)) : commands;
+    const looksLikeQuestion = /\?$|^(how|what|can|am|is|did|do|should|where|why|when|which)\b/i.test(q.trim());
+    const ask: Command[] = needle
+      ? [{
+          id: "ask-q",
+          label: `Ask Wexlo: “${q.trim()}”`,
+          hint: "Answered from your own numbers",
+          run: (term) => navigate(`/ask?q=${encodeURIComponent(term.trim())}`),
+        }]
+      : [];
     const search: Command[] = needle
       ? [{
           id: "search",
@@ -33,7 +43,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           run: (term) => navigate(`/transactions?q=${encodeURIComponent(term.trim())}`),
         }]
       : [];
-    return [...matched, ...search];
+    return looksLikeQuestion ? [...ask, ...matched, ...search] : [...matched, ...search, ...ask];
   }, [q, commands, navigate]);
 
   useEffect(() => {
@@ -74,7 +84,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
           <Search className="h-5 w-5 text-muted" aria-hidden />
           <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
-            placeholder="Jump to… or search transactions" aria-label="Command"
+            placeholder="Jump to, search, or ask a question…" aria-label="Command"
             className="w-full bg-transparent text-base text-ink placeholder:text-muted focus:outline-none" />
           <kbd className="kbd">esc</kbd>
         </div>

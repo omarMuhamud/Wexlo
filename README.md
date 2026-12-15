@@ -91,6 +91,33 @@ Screens: Dashboard (sample data until Plaid sync), Transactions (search, categor
 
 Only `PLAID_ENV=sandbox` is accepted; production needs a human sign-off at M4.
 
+## AI accountant (M3)
+
+The **Ask** tab answers questions like "Can I afford a $900 phone?" from your own data.
+How it stays honest:
+
+- The code computes every number (`backend/app/assistant/tools.py`, integer cents). The model only picks which calculation to run and rewords the result.
+- A grounding check (`assistant/guard.py`) rejects the model's wording if it contains any number the code didn't compute; you then see the computed answer instead.
+- Every answer has "Show the math", a disclaimer, and is saved in `chat_messages` (chat history plus audit log: tool, math, model, and whether the check passed). The assistant is read-only: it never moves money or changes data.
+
+It works with no model at all (built-in answers). To turn on the open-source model on your Mac:
+
+```bash
+brew install ollama          # or download the Ollama app
+ollama serve                 # leave running in its own tab (the app does this for you)
+ollama pull qwen2.5:7b       # ~4.7 GB
+```
+
+Pick the model with the benchmark (uses fake data in memory, never your database):
+
+```bash
+cd backend && source .venv/bin/activate
+ollama pull llama3.1:8b && ollama pull mistral:7b
+python -m scripts.ai_benchmark qwen2.5:7b llama3.1:8b mistral:7b
+```
+
+Then set the winner in `backend/.env` (`WEXLO_AI_MODEL=qwen2.5:7b`) and restart the backend. `WEXLO_AI=off` forces the built-in answers.
+
 ## Building with Claude Code
 
 ```bash

@@ -68,6 +68,10 @@ def add_months(d: date, n: int) -> date:
     return date(d.year + y, m + 1, 1)
 
 
+def months_phrase(n: int) -> str:
+    return "last month" if n == 1 else f"last {n} months"
+
+
 def month_label(d: date) -> str:
     return d.strftime("%b %Y")
 
@@ -140,7 +144,7 @@ def build_plan(goals: list[GoalInput], monthly_net_cents: list[int], today: date
 
     plan_math: list[MathStep] = []
     if cap is not None:
-        plan_math += [MathStep(f"Avg monthly income − spending, last {len(monthly_net_cents)} months", cap),
+        plan_math += [MathStep(f"Avg monthly income − spending, {months_phrase(len(monthly_net_cents))}", cap),
                       MathStep("All goals need per month", total_required)]
     shortfall = max(0, total_required - cap) if cap is not None else 0
     if shortfall:

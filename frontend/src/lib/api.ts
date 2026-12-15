@@ -91,3 +91,17 @@ export type WhatIf = {
   math: Step[];
 };
 export type Contribution = { id: number; amount: number; date: string; note: string | null };
+
+export type ChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string | null;
+  tool: string | null;
+  source: "model" | "rules" | "rules_after_check" | null;
+  model: string | null;
+  math: Step[];
+  disclaimer: string | null;
+};
+
+export type AssistantStatus = { mode: "model" | "rules"; model: string | null; disclaimer: string };

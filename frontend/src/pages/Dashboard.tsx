@@ -289,8 +289,8 @@ export default function Dashboard() {
           <Glass tilt className="rise" style={{ ["--i" as string]: 4 }}>
             <div className="text-sm text-muted">Accounts{!v.live && " · sample"}</div>
             <ul className="mt-3 space-y-2.5">
-              {v.accounts.map((a) => (
-                <li key={a.name} className="flex items-center justify-between gap-3 text-sm">
+              {v.accounts.map((a, i) => (
+                <li key={`${a.name}-${i}`} className="flex items-center justify-between gap-3 text-sm">
                   <span className="truncate text-ink/90">{a.name}</span>
                   <span className={`shrink-0 tabular-nums font-medium ${a.balance < 0 ? "text-coral" : "text-ink"}`}>{fmt(a.balance)}</span>
                 </li>
@@ -309,8 +309,8 @@ export default function Dashboard() {
           <p className="mt-4 text-sm text-muted">No goals yet. <Link to="/goals" className="text-ink underline-offset-4 hover:underline">Set your first one</Link> and Wexlo builds the monthly plan.</p>
         ) : (
           <div className="mt-5 grid gap-4 md:grid-cols-3">
-            {v.goals.map((g) => (
-              <Glass as="article" tilt key={g.name} className="flex items-center gap-4 !rounded-2xl !p-4">
+            {v.goals.map((g, i) => (
+              <Glass as="article" tilt key={`${g.name}-${i}`} className="flex items-center gap-4 !rounded-2xl !p-4">
                 <GoalRing pct={g.pct} tone={g.tone} />
                 <div className="min-w-0">
                   <div className="truncate font-semibold">{g.name}</div>

@@ -132,3 +132,24 @@ class GoalContribution(Base):
     date = Column(Date, nullable=False)
     note = Column(String, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+
+class ChatMessage(Base):
+    """AI accountant chat history (approved by Omar, M3). Doubles as the audit
+    log of every AI answer: which tool computed the numbers, the math shown,
+    whether a model or the rule-based fallback wrote it, and whether the
+    grounding check passed."""
+
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(String, nullable=False)  # user | assistant
+    content = Column(Text, nullable=False)
+    tool = Column(String, nullable=True)  # finance tool that produced the numbers
+    tool_args = Column(Text, nullable=True)  # JSON
+    math_json = Column(Text, nullable=True)  # JSON list of {label, cents, value}
+    source = Column(String, nullable=True)  # model | rules | rules_after_check
+    model = Column(String, nullable=True)  # e.g. qwen2.5:7b
+    grounded = Column(Integer, nullable=True)  # 0 = model wording had an untraced number and was replaced
+    created_at = Column(DateTime, server_default=func.now())

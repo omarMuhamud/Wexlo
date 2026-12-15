@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
 import { AuthProvider, useAuth } from "./lib/auth";
+import Ask from "./pages/Ask";
 import AuthScreen from "./pages/AuthScreen";
 import Budgets from "./pages/Budgets";
 import Dashboard from "./pages/Dashboard";
@@ -26,6 +27,7 @@ function Gate() {
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/goals" element={<Goals />} />
+        <Route path="/ask" element={<Ask />} />
         <Route path="*" element={<Dashboard />} />
       </Routes>
     </Shell>

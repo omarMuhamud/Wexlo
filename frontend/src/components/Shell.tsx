@@ -1,4 +1,4 @@
-import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Target } from "lucide-react";
+import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
@@ -10,6 +10,7 @@ const NAV = [
   { to: "/budgets", label: "Budgets", icon: PiggyBank },
   { to: "/reports", label: "Report", icon: BarChart3 },
   { to: "/goals", label: "Goals", icon: Target },
+  { to: "/ask", label: "Ask", icon: Sparkles },
 ];
 
 function NavPill() {
@@ -101,6 +102,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="safe-top relative mx-auto max-w-6xl px-5 pb-28 pt-6 md:px-6 md:pb-16">
         <header className="sticky top-4 z-40 flex items-center justify-between gap-4">
+          <div aria-hidden className="pointer-events-none absolute -inset-x-6 -bottom-8 -top-10 -z-10 bg-gradient-to-b from-midnight from-55% via-midnight/85 via-75% to-transparent" />
           <NavLink to="/" className="flex items-center gap-2.5" aria-label="Wexlo home">
             <div className="logo-mark flex h-9 w-9 items-center justify-center rounded-xl font-display text-base font-bold text-midnight">W</div>
             <span className="font-display text-lg font-bold tracking-tight">Wexlo</span>
