@@ -7,7 +7,7 @@ Money rules baked in from the start:
 - Goals drive the monthly plan; budgets cap spending by category.
 """
 
-from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -153,4 +153,164 @@ class ChatMessage(Base):
     source = Column(String, nullable=True)  # model | rules | rules_after_check
     model = Column(String, nullable=True)  # e.g. qwen2.5:7b
     grounded = Column(Integer, nullable=True)  # 0 = model wording had an untraced number and was replaced
+    created_at = Column(DateTime, server_default=func.now())
+
+
+# ============================================================================
+# Wexlo Business (Phase 2). Approved by Omar 2026-12-15.
+# A double-entry ledger per business: every shilling sits in an account, and
+# every journal entry balances (debits == credits), so profit, cash flow and
+# "what the business is worth" are computed, never guessed.
+# ============================================================================
+
+
+class Business(Base):
+    __tablename__ = "businesses"
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    kra_pin = Column(String, nullable=True)
+    currency = Column(String, nullable=False, default="KES")
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class BusinessMember(Base):
+    """Who can use a business: the owner, and staff who record cash counts."""
+
+    __tablename__ = "business_members"
+    __table_args__ = (UniqueConstraint("business_id", "user_id"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(String, nullable=False, default="staff")  # owner | staff
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class LedgerAccount(Base):
+    """Chart of accounts. Seeded with a Kenyan small-business chart."""
+
+    __tablename__ = "ledger_accounts"
+    __table_args__ = (UniqueConstraint("business_id", "code"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    code = Column(String, nullable=False)  # "1010"
+    name = Column(String, nullable=False)  # "M-Pesa Till"
+    type = Column(String, nullable=False)  # asset | liability | equity | income | expense
+    is_system = Column(Boolean, nullable=False, default=False)  # seeded; can't be deleted
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Counterparty(Base):
+    """A customer, supplier or staff member the business deals with."""
+
+    __tablename__ = "counterparties"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    phone = Column(String, nullable=True)
+    kind = Column(String, nullable=False, default="other")  # customer | supplier | staff | other
+    kra_pin = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class StatementImport(Base):
+    """One uploaded statement (shared by the personal and business apps).
+    The file itself is never stored; only what was read from it."""
+
+    __tablename__ = "statement_imports"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=True, index=True)
+    provider = Column(String, nullable=False, default="mpesa")
+    format = Column(String, nullable=False)  # pdf | csv | xlsx
+    file_hash = Column(String, nullable=False)  # sha256, to spot the same file twice
+    period_start = Column(Date, nullable=True)
+    period_end = Column(Date, nullable=True)
+    row_count = Column(Integer, nullable=False, default=0)
+    imported_count = Column(Integer, nullable=False, default=0)
+    duplicate_count = Column(Integer, nullable=False, default=0)
+    skipped_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class JournalEntry(Base):
+    __tablename__ = "journal_entries"
+    __table_args__ = (UniqueConstraint("business_id", "source_ref"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)
+    memo = Column(Text, nullable=True)
+    source = Column(String, nullable=False, default="manual")  # manual | statement | invoice | bill | cash_count
+    source_ref = Column(String, nullable=True)  # e.g. M-Pesa receipt "TLF9K2M4QZ:T"; unique per business
+    import_id = Column(Integer, ForeignKey("statement_imports.id"), nullable=True, index=True)
+    counterparty_id = Column(Integer, ForeignKey("counterparties.id"), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    lines = relationship("JournalLine", back_populates="entry", cascade="all, delete-orphan")
+
+
+class JournalLine(Base):
+    __tablename__ = "journal_lines"
+    __table_args__ = (
+        CheckConstraint("debit_cents >= 0 AND credit_cents >= 0", name="ck_line_non_negative"),
+        CheckConstraint("(debit_cents = 0) <> (credit_cents = 0)", name="ck_line_one_side"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    entry_id = Column(Integer, ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=False, index=True)
+    account_id = Column(Integer, ForeignKey("ledger_accounts.id"), nullable=False, index=True)
+    debit_cents = Column(BigInteger, nullable=False, default=0)
+    credit_cents = Column(BigInteger, nullable=False, default=0)
+
+    entry = relationship("JournalEntry", back_populates="lines")
+
+
+class CategoryRule(Base):
+    """'Details containing NAIVAS go to Stock purchases': learned from the owner's corrections."""
+
+    __tablename__ = "category_rules"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    match_text = Column(String, nullable=False)  # case-insensitive substring of the statement details
+    account_id = Column(Integer, ForeignKey("ledger_accounts.id"), nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class CashCount(Base):
+    """Cash physically counted at the end of a shift, compared with expected cash
+    to surface gaps worth a look (never presented as an accusation)."""
+
+    __tablename__ = "cash_counts"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)
+    shift = Column(String, nullable=True)  # "morning", "evening", ...
+    staff_member_id = Column(Integer, ForeignKey("business_members.id"), nullable=True)
+    counted_cents = Column(BigInteger, nullable=False)
+    note = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Asset(Base):
+    """Assets and debts register: stock, equipment, supplier credit, loans.
+    Debt kinds (loan, supplier_credit) count against the business's worth."""
+
+    __tablename__ = "assets"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String, nullable=False)  # stock | equipment | vehicle | property | other | loan | supplier_credit
+    description = Column(String, nullable=False)
+    value_cents = Column(BigInteger, nullable=False)
+    as_of = Column(Date, nullable=False)
     created_at = Column(DateTime, server_default=func.now())

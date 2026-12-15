@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app import settings
 from app.database import engine
 from app.migrate import run_migrations
-from app.routers import accounts, assistant, auth, budgets, goals, plaid, reports, transactions
+from app.routers import accounts, assistant, auth, budgets, business, goals, plaid, reports, transactions
 
 settings.check_production()
 
@@ -63,6 +63,7 @@ app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(accounts.router, prefix="/api/accounts", tags=["accounts"])
 app.include_router(plaid.router, prefix="/api/plaid", tags=["plaid"])
 app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"])
+app.include_router(business.router, prefix="/api/business", tags=["business"])
 
 
 @app.get("/api/health")

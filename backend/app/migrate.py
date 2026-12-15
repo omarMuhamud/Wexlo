@@ -15,6 +15,10 @@ from sqlalchemy.engine import Engine
 
 BACKEND = Path(__file__).resolve().parent.parent
 BASELINE = "307ab6732119"
+# Tables that existed at the baseline. A pre-Alembic database gets only these
+# from create_all; everything newer comes from the migrations after it.
+BASELINE_TABLES = ("users", "accounts", "transactions", "goals", "budgets", "investment_holdings",
+                   "plaid_items", "goal_contributions", "chat_messages")
 
 
 def _config(connection) -> Config:
@@ -33,7 +37,7 @@ def run_migrations(engine: Engine) -> None:
     legacy = insp.has_table("users") and not insp.has_table("alembic_version")
     if legacy:
         ensure_dev_columns(engine)
-        Base.metadata.create_all(bind=engine)  # tables added since the DB was made
+        Base.metadata.create_all(bind=engine, tables=[Base.metadata.tables[t] for t in BASELINE_TABLES])
         with engine.begin() as conn:
             command.stamp(_config(conn), BASELINE)
     with engine.begin() as conn:
