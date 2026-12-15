@@ -13,10 +13,13 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PRODUCTION else "false").lo
 # Extra origins allowed to call the API with cookies (the Vite dev server in
 # development). In production the frontend is served by the API itself, same origin.
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
-    "ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5173").split(",") if o.strip()]
+    "ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5173,http://localhost:5174").split(",") if o.strip()]
 
 # Built frontend to serve (frontend/dist). Set by the Dockerfile.
 FRONTEND_DIST = os.getenv("FRONTEND_DIST", "")
+# Wexlo Business is its own app (business/dist) on its own address, served by the same API.
+BUSINESS_DIST = os.getenv("BUSINESS_DIST", "")
+BUSINESS_HOSTS = {h.strip().lower() for h in os.getenv("BUSINESS_HOSTS", "").split(",") if h.strip()}
 
 # Plaid Link and Google Fonts are the only third parties the page loads.
 CSP = "; ".join([

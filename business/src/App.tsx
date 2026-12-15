@@ -1,0 +1,55 @@
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { ErrorNote } from "./components/PageHeader";
+import { Shell } from "./components/Shell";
+import { AuthProvider, useAuth } from "./lib/auth";
+import { BusinessProvider, useBusiness } from "./lib/business";
+import Audit from "./pages/Audit";
+import AuthScreen from "./pages/AuthScreen";
+import CreateBusiness from "./pages/CreateBusiness";
+import Sort from "./pages/Sort";
+import Upload from "./pages/Upload";
+
+function Books() {
+  const { list, biz, error, reload } = useBusiness();
+  if (error) return <ErrorNote message={error} onRetry={reload} />;
+  if (!list) return <div className="glass h-32 animate-pulse" />;
+  if (!biz) return <CreateBusiness />;
+  return (
+    <Routes>
+      <Route path="/" element={<Audit />} />
+      <Route path="/sort" element={<Sort />} />
+      <Route path="/upload" element={<Upload />} />
+      <Route path="/new" element={<CreateBusiness />} />
+      <Route path="*" element={<Audit />} />
+    </Routes>
+  );
+}
+
+function Gate() {
+  const { user, ready } = useAuth();
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-midnight">
+        <div className="logo-mark h-11 w-11 animate-pulse rounded-2xl" aria-label="Loading" />
+      </div>
+    );
+  }
+  if (!user) return <AuthScreen />;
+  return (
+    <BusinessProvider>
+      <Shell>
+        <Books />
+      </Shell>
+    </BusinessProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Gate />
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

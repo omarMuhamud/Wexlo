@@ -1,0 +1,52 @@
+/** Thin fetch wrapper for the shared Wexlo API (proxied at /api by Vite). */
+export const UNAUTHORIZED_EVENT = "wexlo:unauthorized";
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    credentials: "same-origin", // session lives in an httpOnly cookie
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  if (res.status === 204) return undefined as T;
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try {
+      const j = JSON.parse(text);
+      if (typeof j.detail === "string") detail = j.detail;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail || res.statusText);
+  }
+  return res.json() as Promise<T>;
+}
+
+/** Multipart upload (statements). Returns the JSON body or throws the API's message. */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status})`);
+  return body as T;
+}
+
+export type Me = { id: number; name: string; email: string };
+
+export type Business = { id: number; name: string; kra_pin: string | null; currency: string; role: string };
+export type BizAccount = { code: string; name: string; type: string; balance: number };
+export type BizEntry = {
+  id: number; date: string; memo: string | null; source: string; amount: number;
+  account_code: string; account_name: string; needs_review: boolean;
+};
+export type BizImport = {
+  id: number; format: string; period_start: string | null; period_end: string | null;
+  row_count: number; imported_count: number; duplicate_count: number; skipped_count: number; created_at: string | null;
+};
+export type AuditInsight = { key: string; title: string; text: string; level: "info" | "good" | "watch"; math: string[]; data: Record<string, unknown> };
+export type Audit = {
+  business: string; has_data: boolean; message?: string; start?: string; end?: string; days?: number;
+  insights: AuditInsight[]; note?: string;
+};

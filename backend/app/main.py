@@ -1,10 +1,9 @@
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import settings
@@ -75,15 +74,23 @@ def health():
 
 
 # ---- the built frontend (production / Docker) ------------------------------
-dist = Path(settings.FRONTEND_DIST) if settings.FRONTEND_DIST else None
-if dist and (dist / "index.html").is_file():
-    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+def _dist(p: str) -> Path | None:
+    d = Path(p) if p else None
+    return d.resolve() if d and (d / "index.html").is_file() else None
+
+
+personal_dist = _dist(settings.FRONTEND_DIST)
+business_dist = _dist(settings.BUSINESS_DIST)
+if personal_dist or business_dist:
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-    def spa(path: str):
+    def spa(path: str, request: Request):
+        """Personal app by default; Wexlo Business on its own host names (BUSINESS_HOSTS)."""
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
+        host = (request.headers.get("host") or "").split(":")[0].lower()
+        dist = business_dist if host in settings.BUSINESS_HOSTS and business_dist else personal_dist or business_dist
         file = (dist / path).resolve()
-        if path and file.is_file() and file.is_relative_to(dist.resolve()):
-            return FileResponse(file)  # manifest, icons, service files
+        if path and file.is_file() and file.is_relative_to(dist):
+            return FileResponse(file)  # built assets, manifest, icons
         return FileResponse(dist / "index.html")  # client-side routes

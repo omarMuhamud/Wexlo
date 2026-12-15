@@ -30,7 +30,8 @@ finance-app/
 │   │   └── routers/         # API endpoints, one file per resource
 │   ├── requirements.txt
 │   └── .env.example         # copy to .env, fill in keys (never commit .env)
-└── frontend/                # React + Vite + Tailwind
+├── business/                # Wexlo Business: its own React app, same API (port 5174)
+└── frontend/                # personal app: React + Vite + Tailwind (port 5173)
     ├── src/
     │   ├── App.tsx          # dashboard shell (mock data for now)
     │   └── index.css        # design tokens (Midnight Ledger palette)
@@ -62,6 +63,18 @@ npm install
 npm run dev
 # App at http://localhost:5173 — press Cmd/Ctrl+K to jump anywhere
 ```
+
+Wexlo Business (separate app, same API and database, so start the backend first):
+```bash
+cd business
+npm install
+npm run dev
+# App at http://localhost:5174 — create a business, upload an M-Pesa statement, read the gap audit
+```
+Business plan and milestones: [docs/business-milestones.md](docs/business-milestones.md).
+
+Money is in KES by default. Plaid sandbox accounts stay in USD; totals never mix currencies
+(a KES | USD switch appears when you have both).
 
 On your phone (same Wi-Fi): run `npm run dev:phone`, open the **Network** URL it prints, then Share → Add to Home Screen.
 

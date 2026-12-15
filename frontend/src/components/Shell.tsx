@@ -1,4 +1,4 @@
-import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Store, Target } from "lucide-react";
+import { BarChart3, Command, LayoutDashboard, ListOrdered, LogOut, PiggyBank, Sparkles, Target } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { CURRENCY_KEY } from "../lib/api";
@@ -12,7 +12,6 @@ const NAV = [
   { to: "/reports", label: "Report", icon: BarChart3 },
   { to: "/goals", label: "Goals", icon: Target },
   { to: "/ask", label: "Ask", icon: Sparkles },
-  { to: "/business", label: "Business", icon: Store },
 ];
 
 function NavPill() {

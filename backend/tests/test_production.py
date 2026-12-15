@@ -52,3 +52,28 @@ def test_spa_fallback(tmp_path, monkeypatch):
         monkeypatch.undo()
         importlib.reload(settings)
         importlib.reload(main)
+
+
+def test_business_app_served_on_its_own_host(tmp_path, monkeypatch):
+    personal, biz = tmp_path / "personal", tmp_path / "business"
+    for d, title in ((personal, "Wexlo"), (biz, "Wexlo Business")):
+        (d / "assets").mkdir(parents=True)
+        (d / "index.html").write_text(f"<!doctype html><title>{title}</title>")
+        (d / "assets" / "app.js").write_text(f"// {title}")
+    monkeypatch.setenv("FRONTEND_DIST", str(personal))
+    monkeypatch.setenv("BUSINESS_DIST", str(biz))
+    monkeypatch.setenv("BUSINESS_HOSTS", "business.wexlo.test")
+    from app import main, settings
+    importlib.reload(settings)
+    m = importlib.reload(main)
+    from fastapi.testclient import TestClient
+    try:
+        with TestClient(m.app) as c:
+            assert "<title>Wexlo</title>" in c.get("/").text
+            assert "Wexlo Business" in c.get("/sort", headers={"host": "business.wexlo.test"}).text
+            assert c.get("/assets/app.js", headers={"host": "business.wexlo.test:443"}).text == "// Wexlo Business"
+            assert c.get("/assets/app.js").text == "// Wexlo"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(settings)
+        importlib.reload(main)
