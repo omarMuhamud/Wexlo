@@ -8,13 +8,14 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import insights, ledger
+from app.business import forecast, insights, ledger, payroll
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
-from app.money import cents_to_dollars
+from app.money import cents_to_dollars, dollars_to_cents
 from app.security import current_user
 
 router = APIRouter()
@@ -202,3 +203,142 @@ def gap_audit(business_id: int, start: date | None = None, end: date | None = No
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="Start must be before end")
     return insights.audit(db, biz, start, end)
+
+
+
+# ---------- daily advisor (B2) ----------
+@router.get("/{business_id}/today")
+def today(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Cash now, the 30-day forecast, safe-to-take and the restock fund. Amounts in cents (KES)."""
+    biz = owner_only(db, user, business_id)
+    return forecast.advisor(db, biz)
+
+
+# ---------- staff and pay ----------
+class StaffIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    phone: str | None = Field(None, max_length=20)
+    pay: float = Field(..., gt=0, le=10_000_000)  # KES per period
+    pay_period: str = Field("monthly", pattern=r"^(monthly|weekly|daily)$")
+    pay_day: int | None = Field(None, ge=0, le=31)  # day of month, or weekday 0=Mon..6=Sun
+
+
+class StaffPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    phone: str | None = Field(None, max_length=20)
+    pay: float | None = Field(None, gt=0, le=10_000_000)
+    pay_period: str | None = Field(None, pattern=r"^(monthly|weekly|daily)$")
+    pay_day: int | None = Field(None, ge=0, le=31)
+    active: bool | None = None
+
+
+class StaffRead(BaseModel):
+    id: int
+    name: str
+    phone: str | None
+    pay: float
+    pay_period: str
+    pay_day: int | None
+    active: bool
+    advances_owed: float
+    last_paid: date | None
+
+
+class PayIn(BaseModel):
+    kind: str = Field(..., pattern=r"^(salary|advance)$")
+    amount: float = Field(..., gt=0, le=10_000_000)
+    date: date
+    method: str = Field("mpesa", pattern=r"^(mpesa|cash|statement)$")
+    statement_entry_id: int | None = None
+    deduct_advance: float | None = Field(None, ge=0)  # salary only; default: everything owed
+    note: str | None = Field(None, max_length=120)
+
+
+class PayRead(BaseModel):
+    id: int
+    staff_id: int
+    date: date
+    kind: str
+    amount: float
+    advance_deducted: float
+    paid_out: float
+    method: str
+    note: str | None
+
+
+def _staff_read(db: Session, s: models.Staff) -> StaffRead:
+    last = (db.query(func.max(models.PayRecord.date))
+            .filter(models.PayRecord.staff_id == s.id, models.PayRecord.kind == "salary").scalar())
+    return StaffRead(id=s.id, name=s.name, phone=s.phone, pay=cents_to_dollars(s.pay_cents), pay_period=s.pay_period,
+                     pay_day=s.pay_day, active=s.active,
+                     advances_owed=cents_to_dollars(payroll.outstanding_advances(db, s.id)), last_paid=last)
+
+
+def _pay_read(r: models.PayRecord) -> PayRead:
+    paid = r.amount_cents - (r.advance_deducted_cents or 0)
+    return PayRead(id=r.id, staff_id=r.staff_id, date=r.date, kind=r.kind, amount=cents_to_dollars(r.amount_cents),
+                   advance_deducted=cents_to_dollars(r.advance_deducted_cents or 0), paid_out=cents_to_dollars(paid),
+                   method=r.method, note=r.note)
+
+
+def _own_staff(db: Session, business_id: int, staff_id: int) -> models.Staff:
+    s = db.get(models.Staff, staff_id)
+    if not s or s.business_id != business_id:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    return s
+
+
+@router.get("/{business_id}/staff", response_model=list[StaffRead])
+def list_staff(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    rows = db.query(models.Staff).filter_by(business_id=business_id).order_by(models.Staff.active.desc(), models.Staff.name).all()
+    return [_staff_read(db, s) for s in rows]
+
+
+@router.post("/{business_id}/staff", response_model=StaffRead, status_code=201)
+def add_staff(business_id: int, body: StaffIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    s = models.Staff(business_id=business_id, name=body.name.strip(), phone=body.phone, pay_cents=dollars_to_cents(body.pay),
+                     pay_period=body.pay_period, pay_day=body.pay_day, active=True)
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return _staff_read(db, s)
+
+
+@router.patch("/{business_id}/staff/{staff_id}", response_model=StaffRead)
+def edit_staff(business_id: int, staff_id: int, body: StaffPatch, db: Session = Depends(get_db),
+               user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    s = _own_staff(db, business_id, staff_id)
+    data = body.model_dump(exclude_unset=True)
+    if "pay" in data:
+        s.pay_cents = dollars_to_cents(data.pop("pay"))
+    for k, v in data.items():
+        setattr(s, k, v)
+    db.commit()
+    return _staff_read(db, s)
+
+
+@router.get("/{business_id}/staff/{staff_id}/pay", response_model=list[PayRead])
+def pay_history(business_id: int, staff_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    _own_staff(db, business_id, staff_id)
+    rows = (db.query(models.PayRecord).filter_by(staff_id=staff_id)
+            .order_by(models.PayRecord.date.desc(), models.PayRecord.id.desc()).all())
+    return [_pay_read(r) for r in rows]
+
+
+@router.post("/{business_id}/staff/{staff_id}/pay", response_model=PayRead, status_code=201)
+def pay(business_id: int, staff_id: int, body: PayIn, db: Session = Depends(get_db),
+        user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    s = _own_staff(db, business_id, staff_id)
+    try:
+        rec = payroll.record_pay(
+            db, user, s, body.kind, dollars_to_cents(body.amount), body.date, body.method, body.statement_entry_id,
+            dollars_to_cents(body.deduct_advance) if body.deduct_advance is not None else None, body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return _pay_read(rec)

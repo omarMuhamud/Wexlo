@@ -57,3 +57,6 @@ export function useBusiness(): BizState {
 
 export const kes = (amount: number) =>
   `${amount < 0 ? "-" : ""}KES ${Math.abs(amount).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+
+/** Integer cents (KES) for display, whole shillings. */
+export const kesCents = (cents: number) => kes(Math.round(cents) / 100);

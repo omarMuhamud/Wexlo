@@ -56,6 +56,7 @@ def import_personal(db: Session, user: models.User, st: Statement) -> models.Sta
         user_id=user.id, business_id=None, provider="mpesa", format=st.format, file_hash=st.file_hash,
         period_start=st.first.date() if st.first else None, period_end=st.last.date() if st.last else None,
         row_count=len(st.transactions), skipped_count=st.skipped, imported_count=0, duplicate_count=0,
+        opening_balance_cents=st.opening_cents, closing_balance_cents=st.closing_cents,
     )
     db.add(imp)
     for t in st.transactions:

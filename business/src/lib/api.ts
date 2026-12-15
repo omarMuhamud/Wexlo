@@ -50,3 +50,21 @@ export type Audit = {
   business: string; has_data: boolean; message?: string; start?: string; end?: string; days?: number;
   insights: AuditInsight[]; note?: string;
 };
+
+export type ForecastDay = { date: string; balance_cents: number; in_cents: number; out_cents: number };
+export type Today = {
+  has_data: boolean; message?: string; as_of?: string; cash_cents?: number; horizon_days?: number;
+  forecast?: ForecastDay[]; bills?: { date: string; name: string; cents: number }[];
+  low_cents?: number; low_date?: string; end_cents?: number;
+  safe_to_take_cents?: number; restock_cents?: number; buffer_cents?: number;
+  math?: { cash: string[]; forecast: string[]; safe: string[]; restock: string[] };
+  note?: string;
+};
+export type Staff = {
+  id: number; name: string; phone: string | null; pay: number; pay_period: "monthly" | "weekly" | "daily";
+  pay_day: number | null; active: boolean; advances_owed: number; last_paid: string | null;
+};
+export type PayRecord = {
+  id: number; staff_id: number; date: string; kind: "salary" | "advance"; amount: number;
+  advance_deducted: number; paid_out: number; method: string; note: string | null;
+};

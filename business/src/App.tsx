@@ -7,6 +7,8 @@ import Audit from "./pages/Audit";
 import AuthScreen from "./pages/AuthScreen";
 import CreateBusiness from "./pages/CreateBusiness";
 import Sort from "./pages/Sort";
+import Staff from "./pages/Staff";
+import Today from "./pages/Today";
 import Upload from "./pages/Upload";
 
 function Books() {
@@ -16,11 +18,13 @@ function Books() {
   if (!biz) return <CreateBusiness />;
   return (
     <Routes>
-      <Route path="/" element={<Audit />} />
+      <Route path="/" element={<Today />} />
+      <Route path="/audit" element={<Audit />} />
+      <Route path="/staff" element={<Staff />} />
       <Route path="/sort" element={<Sort />} />
       <Route path="/upload" element={<Upload />} />
       <Route path="/new" element={<CreateBusiness />} />
-      <Route path="*" element={<Audit />} />
+      <Route path="*" element={<Today />} />
     </Routes>
   );
 }

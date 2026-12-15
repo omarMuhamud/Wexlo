@@ -59,6 +59,17 @@ class Statement:
     last: datetime | None
     balance_breaks: int = 0  # rows whose amount doesn't match the running balance (0 = fully consistent)
 
+    @property
+    def closing_cents(self) -> int | None:
+        """Balance after the last transaction (transactions are oldest first)."""
+        return next((t.balance_cents for t in reversed(self.transactions) if t.balance_cents is not None), None)
+
+    @property
+    def opening_cents(self) -> int | None:
+        """Balance before the first transaction."""
+        t = next((t for t in self.transactions if t.balance_cents is not None), None)
+        return t.balance_cents - t.amount_cents if t else None
+
 
 # ---------- small parsers ----------
 def _cents(text: str | None) -> int | None:

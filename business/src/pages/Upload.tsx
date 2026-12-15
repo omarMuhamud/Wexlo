@@ -65,7 +65,7 @@ export default function Upload() {
                 Added {result.imported_count} transactions
                 {result.duplicate_count > 0 && `, ${result.duplicate_count} already in the books`}
                 {result.period_start && ` (${result.period_start} to ${result.period_end})`}. The file itself is not kept.{" "}
-                <Link to="/" className="underline underline-offset-2">See the audit</Link>
+                <Link to="/audit" className="underline underline-offset-2">See the audit</Link>
               </span>
             </p>
           )}

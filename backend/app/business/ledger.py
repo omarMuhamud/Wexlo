@@ -26,6 +26,7 @@ CHART: list[tuple[str, str, str]] = [
     ("1020", "Bank", "asset"),
     ("1030", "Savings (M-Shwari / lock savings)", "asset"),
     ("1100", "Debtors (customers who owe you)", "asset"),
+    ("1150", "Staff advances (owed back from wages)", "asset"),
     ("1200", "Stock", "asset"),
     ("1500", "Equipment", "asset"),
     ("2000", "Suppliers you owe", "liability"),
@@ -150,6 +151,7 @@ def import_statement(db: Session, user: models.User, business: models.Business, 
         user_id=user.id, business_id=business.id, provider="mpesa", format=st.format, file_hash=st.file_hash,
         period_start=st.first.date() if st.first else None, period_end=st.last.date() if st.last else None,
         row_count=len(st.transactions), skipped_count=st.skipped,
+        opening_balance_cents=st.opening_cents, closing_balance_cents=st.closing_cents,
     )
     db.add(imp)
     db.flush()

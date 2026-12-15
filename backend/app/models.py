@@ -237,6 +237,9 @@ class StatementImport(Base):
     imported_count = Column(Integer, nullable=False, default=0)
     duplicate_count = Column(Integer, nullable=False, default=0)
     skipped_count = Column(Integer, nullable=False, default=0)
+    # the real M-Pesa balance before the first and after the last row (from the statement itself)
+    opening_balance_cents = Column(BigInteger, nullable=True)
+    closing_balance_cents = Column(BigInteger, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 
@@ -283,6 +286,43 @@ class CategoryRule(Base):
     business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
     match_text = Column(String, nullable=False)  # case-insensitive substring of the statement details
     account_id = Column(Integer, ForeignKey("ledger_accounts.id"), nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Staff(Base):
+    """Someone the business pays. Basic pay tracking only (statutory payroll comes later)."""
+
+    __tablename__ = "staff"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    phone = Column(String, nullable=True)
+    pay_cents = Column(BigInteger, nullable=False)  # agreed pay per period
+    pay_period = Column(String, nullable=False, default="monthly")  # monthly | weekly | daily
+    pay_day = Column(Integer, nullable=True)  # day of month (monthly) or weekday 0-6 (weekly)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class PayRecord(Base):
+    """A salary payment or a salary advance. Each one is also a journal entry, so the books
+    and the pay history always agree. Advances are owed back and come off the next salary."""
+
+    __tablename__ = "pay_records"
+    __table_args__ = (CheckConstraint("amount_cents > 0", name="ck_pay_positive"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    kind = Column(String, nullable=False)  # salary | advance
+    amount_cents = Column(BigInteger, nullable=False)  # salary: gross for the period; advance: amount given
+    advance_deducted_cents = Column(BigInteger, nullable=False, default=0)  # salary only: advances taken back
+    method = Column(String, nullable=False, default="mpesa")  # mpesa | cash | statement (already in an upload)
+    entry_id = Column(Integer, ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    note = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 
