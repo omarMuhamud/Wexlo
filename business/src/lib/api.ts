@@ -1,6 +1,13 @@
 /** Thin fetch wrapper for the shared Wexlo API (proxied at /api by Vite). */
 export const UNAUTHORIZED_EVENT = "wexlo:unauthorized";
 
+/** An error the API answered with: `message` is its readable detail, `status` the HTTP code. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     credentials: "same-origin", // session lives in an httpOnly cookie
@@ -20,7 +27,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* not JSON */
     }
-    throw new Error(detail || res.statusText);
+    throw new ApiError(res.status, detail || res.statusText);
   }
   return res.json() as Promise<T>;
 }

@@ -1,5 +1,6 @@
 import { ArrowRight, Eye, EyeOff, Lock } from "lucide-react";
 import { useState } from "react";
+import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 function friendly(message: string): string {
@@ -30,7 +31,7 @@ export default function AuthScreen() {
       if (mode === "signin") await login(email.trim(), password);
       else await signup(name.trim(), email.trim(), password);
     } catch (err) {
-      setError(friendly((err as Error).message));
+      setError(friendly(err instanceof ApiError ? `${err.status} ${err.message}` : String((err as Error).message)));
     } finally {
       setBusy(false);
     }
