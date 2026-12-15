@@ -1,22 +1,59 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+import os
+from pathlib import Path
 
-from app.database import Base, engine, ensure_dev_columns
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from app import settings
+from app.database import engine
+from app.migrate import run_migrations
 from app.routers import accounts, assistant, auth, budgets, goals, plaid, reports, transactions
 
-# Create tables on startup (dev only — Alembic migrations take over later)
-Base.metadata.create_all(bind=engine)
-ensure_dev_columns(engine)
+settings.check_production()
 
-app = FastAPI(title="Wexlo API", version="0.1.0")
+# Bring the database schema up to date (Alembic; see app/migrate.py).
+# Tests build their own throwaway databases and skip this.
+if os.getenv("WEXLO_SKIP_MIGRATIONS") != "1":
+    run_migrations(engine)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="Wexlo API",
+    version="0.1.0",
+    # Interactive API docs only in development
+    docs_url=None if settings.PRODUCTION else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.PRODUCTION else "/openapi.json",
 )
+
+
+class SecurityHeaders(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.url.path.startswith("/api/"):
+            h.setdefault("Cache-Control", "no-store")  # financial data never cached
+        if settings.PRODUCTION:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            h.setdefault("Content-Security-Policy", settings.CSP)
+        return response
+
+
+app.add_middleware(SecurityHeaders)
+if settings.ALLOWED_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
@@ -31,3 +68,18 @@ app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"]
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# ---- the built frontend (production / Docker) ------------------------------
+dist = Path(settings.FRONTEND_DIST) if settings.FRONTEND_DIST else None
+if dist and (dist / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        file = (dist / path).resolve()
+        if path and file.is_file() and file.is_relative_to(dist.resolve()):
+            return FileResponse(file)  # manifest, icons, service files
+        return FileResponse(dist / "index.html")  # client-side routes

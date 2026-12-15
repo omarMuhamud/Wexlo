@@ -10,4 +10,4 @@ certifi>=2024.2.2
 python-jose[cryptography]>=3.3
 bcrypt>=4.1  # password hashing (passlib dropped: breaks with bcrypt 5)
 alembic>=1.13
-pytest>=8.0
+psycopg[binary]>=3.2  # Postgres driver (production / DATABASE_URL=postgresql://...)

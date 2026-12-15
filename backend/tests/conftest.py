@@ -5,6 +5,7 @@ import os
 
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234567890"
 os.environ["BCRYPT_ROUNDS"] = "4"  # fast hashing in tests only
+os.environ["WEXLO_SKIP_MIGRATIONS"] = "1"  # never touch the dev database from tests
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,13 +18,20 @@ from app.database import Base, get_db
 from app.main import app
 
 
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")  # e.g. postgresql+psycopg://... to run on Postgres
+
+
 @pytest.fixture
 def db_session():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    if TEST_DATABASE_URL:
+        engine = create_engine(TEST_DATABASE_URL)
+        Base.metadata.drop_all(bind=engine)
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(bind=engine)
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     session = TestingSession()
@@ -31,6 +39,8 @@ def db_session():
         yield session
     finally:
         session.close()
+        if TEST_DATABASE_URL:
+            Base.metadata.drop_all(bind=engine)
         engine.dispose()
 
 

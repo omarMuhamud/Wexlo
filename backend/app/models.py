@@ -1,12 +1,13 @@
 """Data model — v0.1 (M0 scaffold).
 
 Money rules baked in from the start:
-- All amounts are stored as integer cents (no float rounding on money).
+- All amounts are stored as integer cents (no float rounding on money), as
+  BIGINT so Postgres never overflows past $21M.
 - Every transaction belongs to an account; every account belongs to a user.
 - Goals drive the monthly plan; budgets cap spending by category.
 """
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -37,7 +38,7 @@ class Account(Base):
     plaid_account_id = Column(String, nullable=True, unique=True)
     name = Column(String, nullable=False)  # e.g. "Chase Checking"
     type = Column(String, nullable=False)  # checking | savings | credit | investment | loan
-    balance_cents = Column(Integer, default=0)
+    balance_cents = Column(BigInteger, default=0)
     created_at = Column(DateTime, server_default=func.now())
 
     user = relationship("User", back_populates="accounts")
@@ -50,7 +51,7 @@ class Transaction(Base):
     id = Column(Integer, primary_key=True)
     account_id = Column(Integer, ForeignKey("accounts.id"), nullable=False)
     plaid_transaction_id = Column(String, nullable=True, unique=True)
-    amount_cents = Column(Integer, nullable=False)  # negative = money out
+    amount_cents = Column(BigInteger, nullable=False)  # negative = money out
     category = Column(String, nullable=True)  # groceries, rent, subscriptions...
     merchant = Column(String, nullable=True)
     date = Column(Date, nullable=False)
@@ -70,10 +71,10 @@ class Goal(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String, nullable=False)  # e.g. "New car"
     kind = Column(String, nullable=False, default="savings")  # savings | investing | debt
-    target_cents = Column(Integer, nullable=False)
-    saved_cents = Column(Integer, default=0)
+    target_cents = Column(BigInteger, nullable=False)
+    saved_cents = Column(BigInteger, default=0)
     target_date = Column(Date, nullable=False)
-    monthly_cents = Column(Integer, nullable=True)  # computed by the goal engine
+    monthly_cents = Column(BigInteger, nullable=True)  # computed by the goal engine
     created_at = Column(DateTime, server_default=func.now())
 
     user = relationship("User", back_populates="goals")
@@ -85,7 +86,7 @@ class Budget(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     category = Column(String, nullable=False)
-    limit_cents = Column(Integer, nullable=False)
+    limit_cents = Column(BigInteger, nullable=False)
     month = Column(String, nullable=False)  # "2027-01"
     created_at = Column(DateTime, server_default=func.now())
 
@@ -98,9 +99,9 @@ class InvestmentHolding(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     symbol = Column(String, nullable=False)  # e.g. VTI
-    shares_cents = Column(Integer, nullable=False)  # shares * 100 (fixed-point)
-    cost_basis_cents = Column(Integer, nullable=False)
-    current_value_cents = Column(Integer, nullable=True)
+    shares_cents = Column(BigInteger, nullable=False)  # shares * 100 (fixed-point)
+    cost_basis_cents = Column(BigInteger, nullable=False)
+    current_value_cents = Column(BigInteger, nullable=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
@@ -128,7 +129,7 @@ class GoalContribution(Base):
 
     id = Column(Integer, primary_key=True)
     goal_id = Column(Integer, ForeignKey("goals.id", ondelete="CASCADE"), nullable=False, index=True)
-    amount_cents = Column(Integer, nullable=False)
+    amount_cents = Column(BigInteger, nullable=False)
     date = Column(Date, nullable=False)
     note = Column(String, nullable=True)
     created_at = Column(DateTime, server_default=func.now())

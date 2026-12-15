@@ -1,13 +1,11 @@
 """Sign up, sign in, sign out, and who am I."""
 
-import os
-
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models
+from app import models, settings
 from app.database import get_db
 from app.security import (COOKIE_NAME, TOKEN_TTL, check_not_locked, clear_failures, create_token,
                           current_user, hash_password, record_failure, verify_password)
@@ -43,7 +41,7 @@ def _start_session(response: Response, user: models.User) -> Session_:
     token = create_token(user.id)
     response.set_cookie(
         COOKIE_NAME, token, httponly=True, samesite="lax",
-        secure=os.getenv("COOKIE_SECURE", "false").lower() == "true",  # true once served over HTTPS
+        secure=settings.COOKIE_SECURE,  # on in production (HTTPS only)
         max_age=int(TOKEN_TTL.total_seconds()), path="/",
     )
     return Session_(user=Me(id=user.id, name=user.name, email=user.email), token=token)
@@ -75,7 +73,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
-    response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.COOKIE_SECURE)
 
 
 @router.get("/me", response_model=Me)

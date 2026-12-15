@@ -9,10 +9,16 @@ load_dotenv()  # read backend/.env (never committed)
 
 # SQLite for local dev; set DATABASE_URL to Postgres in production.
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./finance.db")
+# Hosts hand out postgres:// or postgresql:// URLs; use the psycopg 3 driver.
+for _prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(_prefix):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    connect_args={"check_same_thread": False} if IS_SQLITE else {},
+    pool_pre_ping=not IS_SQLITE,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

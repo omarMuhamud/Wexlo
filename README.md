@@ -45,7 +45,7 @@ Backend:
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app + test tools
 cp .env.example .env
 # in .env set SECRET_KEY to 32+ random characters: python3 -c "import secrets; print(secrets.token_hex(32))"
 python -m scripts.seed_demo --reset                  # optional sample data; sign in as demo@wexlo.local / wexlo-demo-pass
