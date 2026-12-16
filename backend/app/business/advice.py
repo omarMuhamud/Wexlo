@@ -11,6 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
@@ -204,6 +205,87 @@ def best_day_edge(rows: list[Row], first: date, last: date) -> Action | None:
     )
 
 
+def item_actions(db: Session, business_id: int, today: date) -> list[Action]:
+    """Advice from POS data: best earners, thin margins, stock sitting still, supplier price rises."""
+    since = today - timedelta(days=27)
+    sold = (db.query(models.SaleLine.item_id, func.sum(models.SaleLine.qty_milli), func.sum(models.SaleLine.total_cents))
+            .join(models.Sale, models.Sale.id == models.SaleLine.sale_id)
+            .filter(models.Sale.business_id == business_id, models.Sale.date >= since,
+                    models.SaleLine.item_id.isnot(None))
+            .group_by(models.SaleLine.item_id).all())
+    items = {i.id: i for i in db.query(models.Item).filter_by(business_id=business_id).all()}
+    out: list[Action] = []
+
+    earn = []
+    for iid, qty, revenue in sold:
+        it = items.get(iid)
+        if it and it.cost_cents:
+            cost = (int(qty) * int(it.cost_cents) + 500) // 1000
+            earn.append((int(revenue) - cost, int(revenue), cost, it))
+    earn.sort(key=lambda e: -e[0])
+    if len(earn) >= 3:
+        total = sum(e[0] for e in earn)
+        top = earn[:3]
+        share = pct(sum(e[0] for e in top), total) if total > 0 else 0
+        out.append(Action(
+            "best_earners", "edge", "Your best earners",
+            f"{', '.join(e[3].name for e in top)} made {kes(sum(e[0] for e in top))} over cost in the last 4 weeks, "
+            f"{share}% of what all items made. Never run out of these, and keep them where customers see them first.",
+            0, [f"{e[3].name}: sold {kes(e[1])}, cost {kes(e[2])}, made {kes(e[0])}" for e in earn[:6]]))
+    thin = [e for e in earn if e[1] > 0 and pct(e[0], e[1]) < 10 and e[1] >= 5_000_00]
+    for made, revenue, cost, it in thin[:2]:
+        out.append(Action(
+            f"thin_{it.id}", "warn", f"{it.name} barely makes money",
+            f"{it.name} sold {kes(revenue)} in 4 weeks but made only {kes(made)} over cost ({pct(made, revenue)}%). "
+            "Check the supplier's price or raise yours a little.",
+            0, [f"Sold: {kes(revenue)}", f"Cost of what was sold: {kes(cost)}",
+                f"Made = {kes(revenue)} - {kes(cost)} = {kes(made)} ({pct(made, revenue)}%)"]))
+
+    sold_ids = {iid for iid, _, _ in sold}
+    stock = dict(db.query(models.StockMove.item_id, func.sum(models.StockMove.qty_milli))
+                 .filter(models.StockMove.business_id == business_id).group_by(models.StockMove.item_id).all())
+    still = []
+    for iid, qty in stock.items():
+        it = items.get(iid)
+        first = (db.query(func.min(models.StockMove.date)).filter(models.StockMove.item_id == iid).scalar())
+        if it and it.track_stock and int(qty) > 0 and iid not in sold_ids and it.cost_cents and first and first <= since:
+            still.append((it, int(qty), (int(qty) * int(it.cost_cents) + 500) // 1000))
+    if still:
+        tied = sum(v for _, _, v in still)
+        if tied >= MIN_SAVING:
+            still.sort(key=lambda x: -x[2])
+            out.append(Action(
+                "still_stock", "save", "Stock that isn't moving",
+                f"{kes(tied)} is sitting on the shelves in items that haven't sold for 4 weeks "
+                f"({', '.join(s[0].name for s in still[:3])}). Sell them off at a small discount and stop reordering them, "
+                "and that cash goes back into stock that sells.",
+                0, [f"{it.name}: {q / 1000:g} left x {kes(it.cost_cents)} = {kes(v)}" for it, q, v in still[:6]]
+                + [f"Total = {kes(tied)}"]))
+
+    for it in items.values():
+        costs = (db.query(models.StockMove.date, models.StockMove.unit_cost_cents)
+                 .filter(models.StockMove.item_id == it.id, models.StockMove.kind == "restock")
+                 .order_by(models.StockMove.date.desc(), models.StockMove.id.desc()).limit(2).all())
+        if len(costs) < 2 or not costs[1][1]:
+            continue
+        new, old = int(costs[0][1]), int(costs[1][1])
+        if pct(new - old, old) < 5:
+            continue
+        qty_month = next((int(q) for iid, q, _ in sold if iid == it.id), 0) * 30 // 28
+        extra = ((new - old) * qty_month + 500) // 1000
+        if extra < MIN_SAVING:
+            continue
+        out.append(Action(
+            f"cost_up_{it.id}", "warn", f"{it.name} costs more from the supplier",
+            f"The last delivery of {it.name} cost {kes(new)} each, up from {kes(old)} ({pct(new - old, old)}% more). "
+            f"At your usual sales that is {kes(extra)} a month less profit unless you raise the price"
+            + (f" (you sell at {kes(it.price_cents)})." if it.price_cents else "."),
+            extra, [f"Cost each: {kes(old)} on {costs[1][0]} -> {kes(new)} on {costs[0][0]}",
+                    f"Sold a month: about {qty_month / 1000:g}",
+                    f"Less profit = ({kes(new)} - {kes(old)}) x {qty_month / 1000:g} = {kes(extra)}"]))
+    return out
+
+
 def actions(db: Session, business: models.Business, rows: list[Row], total: dict[str, int],
             first: date, last: date, today: date) -> dict:
     found: list[Action | None] = [sales_slide(rows, last)]
@@ -220,6 +302,7 @@ def actions(db: Session, business: models.Business, rows: list[Row], total: dict
         found += payee_creep(rows, by_month, months, skip=("5000",) if stock else ())
     found += [fees_action(total, (last - first).days + 1), debts_action(db, business, today),
               till_action(db, business.id), best_day_edge(rows, first, last)]
+    found += item_actions(db, business.id, today)
     acts = [a for a in found if a]
     order = {"warn": 0, "save": 1, "edge": 2}
     acts.sort(key=lambda a: (order[a.kind], -a.monthly_cents))

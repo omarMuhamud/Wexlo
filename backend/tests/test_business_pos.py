@@ -123,3 +123,26 @@ def test_offline_sale_sent_twice_is_rung_up_once(client, biz, db_session):
     b = client.post(f"/api/business/{biz}/sales", json=body).json()
     assert a["id"] == b["id"] and b["day"]["count"] == 1
     assert ledger.balances(db_session, biz)["4000"] == 80_000
+
+
+def test_item_advice_in_the_audit(client, biz):
+    from datetime import timedelta
+    d = lambda n: str(date.today() - timedelta(days=n))
+    restock = lambda day, name, qty, total: client.post(f"/api/business/{biz}/restocks", json={
+        "date": day, "method": "cash", "lines": [{"name": name, "qty": qty, "total": total}]})
+    restock(d(40), "Cement", 100, 60_000)  # 600 each
+    restock(d(10), "Cement", 100, 65_000)  # 650 each: +8%
+    restock(d(40), "Wheelbarrow", 5, 20_000)  # never sells
+    restock(d(40), "Nails", 100, 15_000)
+    restock(d(40), "Paint", 50, 95_000)  # 1,900 each, sold at 2,000: thin
+    for i in range(1, 21):
+        client.post(f"/api/business/{biz}/sales", json={"date": d(i), "method": "cash", "lines": [
+            {"name": "Cement", "qty": 4, "price": 780}, {"name": "Nails", "qty": 2, "price": 250},
+            {"name": "Paint", "qty": 2, "price": 2_000}]})
+    items = {a["key"].split("_")[0] + ("_" + a["key"].split("_")[1] if a["key"].startswith(("best", "still")) else ""): a
+             for a in client.get(f"/api/business/{biz}/audit").json()["actions"]["items"]}
+    assert "Cement" in items["best_earners"]["text"]
+    assert items["still_stock"]["text"].startswith("KES 20,000 is sitting on the shelves")
+    assert items["thin"]["title"] == "Paint barely makes money"
+    up = items["cost"]
+    assert up["monthly_cents"] == 428_570  # 80 sold in 28 days = 85.714 a month x KES 50 more each
