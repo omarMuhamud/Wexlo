@@ -261,8 +261,8 @@ function Delivery({ bizId, onSaved }: { bizId: number; onSaved: () => void }) {
     <Glass>
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-xs text-muted">Supplier (optional)
-            <input value={supplier} onChange={(e) => setSupplier(e.target.value)} className={input} />
+          <label className="grid gap-1 text-xs text-muted">{method === "unpaid" ? "Supplier (needed to track what you owe)" : "Supplier (optional)"}
+            <input required={method === "unpaid"} value={supplier} onChange={(e) => setSupplier(e.target.value)} className={input} />
           </label>
           <label className="grid gap-1 text-xs text-muted">Paid by
             <select value={method} onChange={(e) => setMethod(e.target.value)} className={input}>

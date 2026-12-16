@@ -109,3 +109,8 @@ export type PosSale = {
 export type PosDay = {
   date: string; count: number; total_cents: number; by_method_cents: Record<"mpesa" | "cash" | "credit" | "bank", number>; sales: PosSale[];
 };
+
+export type SupplierOwed = {
+  id: number; name: string; phone: string | null; owed_cents: number; oldest_unpaid: string | null; days_outstanding: number; last_paid: string | null;
+};
+export type CreditorsBook = { suppliers: SupplierOwed[]; total_cents: number; summary: string };

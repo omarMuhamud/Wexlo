@@ -10,7 +10,7 @@ function useNav() {
     { to: "/", label: "Today", icon: Sun },
     { to: "/sell", label: "Sell", icon: ShoppingBasket },
     { to: "/cash", label: "Cash-up", short: "Cash", icon: Banknote },
-    { to: "/debtors", label: "Debtors", short: "Owed", icon: BookUser },
+    { to: "/debtors", label: "Owed", icon: BookUser },
     { to: "/audit", label: "Audit", icon: LayoutGrid },
     { to: "/sort", label: toSort ? `To sort (${toSort})` : "To sort", short: "To sort", icon: ListChecks },
     { to: "/staff", label: "Staff", icon: Users },

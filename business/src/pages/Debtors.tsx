@@ -2,12 +2,12 @@ import { BookUser, Copy, HandCoins, MessageCircle, Plus, ReceiptText } from "luc
 import { type FormEvent, useState } from "react";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
-import { api, type Debtor, type DebtorsBook, type Receipt } from "../lib/api";
+import { api, type CreditorsBook, type Debtor, type DebtorsBook, type Receipt, type SupplierOwed } from "../lib/api";
 import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-const input = "rounded-xl border border-white/10 bg-midnight/60 px-3 py-2 text-sm text-ink outline-none focus:border-lime/60";
+const input = "w-full min-w-0 rounded-xl border border-white/10 bg-midnight/60 px-3 py-2 text-sm text-ink outline-none focus:border-lime/60";
 const chip = "inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm hover:bg-white/[0.08]";
 const BUCKET_TONE: Record<string, string> = {
   "0-30 days": "bg-lime", "31-60 days": "bg-gold", "61-90 days": "bg-coral/70", "Over 90 days": "bg-coral",
@@ -229,8 +229,102 @@ function DebtorCard({ c, bizId, onChanged }: { c: Debtor; bizId: number; onChang
   );
 }
 
+function PaySupplier({ bizId, s, onDone }: { bizId: number; s: SupplierOwed; onDone: () => void }) {
+  const [amount, setAmount] = useState(String(Math.max(s.owed_cents, 0) / 100));
+  const [date, setDate] = useState(today());
+  const [method, setMethod] = useState<"mpesa" | "cash" | "bank" | "statement">("mpesa");
+  const [pick, setPick] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const outs = useApi<Receipt[]>(method === "statement" ? `/business/${bizId}/payments-out` : null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const r = outs.data?.find((x) => x.id === pick);
+    try {
+      await api(`/business/${bizId}/suppliers/${s.id}/payments`, {
+        method: "POST",
+        body: JSON.stringify(method === "statement"
+          ? { amount: (r?.amount_cents ?? 0) / 100, date: r?.date, method, statement_entry_id: pick }
+          : { amount: Number(amount), date, method }),
+      });
+      onDone();
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="mt-4 grid gap-3 rounded-2xl border border-white/[0.06] bg-midnight/40 p-4 sm:grid-cols-3">
+      <label className="grid gap-1 text-xs text-muted">Paid by
+        <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className={input}>
+          <option value="mpesa">M-Pesa</option><option value="cash">Cash</option><option value="bank">Bank</option>
+          <option value="statement">M-Pesa, already in a statement</option>
+        </select>
+      </label>
+      {method === "statement" ? (
+        <label className="grid gap-1 text-xs text-muted sm:col-span-2">Which M-Pesa payment
+          <select required value={pick ?? ""} onChange={(e) => setPick(Number(e.target.value) || null)} className={input}>
+            <option value="">{outs.data?.length === 0 ? "No payments to link. Upload a statement first." : "Pick the payment"}</option>
+            {(outs.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.date} · {kesCents(r.amount_cents)} · {r.memo ?? ""}</option>)}
+          </select>
+        </label>
+      ) : (
+        <>
+          <label className="grid gap-1 text-xs text-muted">Amount paid (KES)
+            <input required type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted">Date
+            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+          </label>
+        </>
+      )}
+      {err && <p role="alert" className="text-sm text-coral sm:col-span-3">{err}</p>}
+      <button className="rounded-full bg-lime px-5 py-2 text-sm font-semibold text-midnight sm:col-span-3 sm:justify-self-start">Record payment</button>
+    </form>
+  );
+}
+
+function YouOwe({ bizId, onChanged, version }: { bizId: number; onChanged: () => void; version: number }) {
+  const book = useApi<CreditorsBook>(`/business/${bizId}/creditors?v=${version}`);
+  const [open, setOpen] = useState<number | null>(null);
+  const d = book.data;
+  return (
+    <div className="space-y-4">
+      {book.error && <ErrorNote message={book.error} onRetry={book.reload} />}
+      {d && (
+        <Glass className="max-w-3xl">
+          <div className="text-xs uppercase tracking-wider text-muted">You owe suppliers</div>
+          <div className="font-display text-3xl font-bold tabular-nums">{kesCents(d.total_cents)}</div>
+          <p className="mt-1 text-sm text-muted">{d.summary} Deliveries marked "Not paid yet" on the Sell page land here.</p>
+        </Glass>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        {(d?.suppliers ?? []).map((s) => (
+          <Glass key={s.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold">{s.name}</div>
+                <div className="text-sm text-muted">
+                  {s.owed_cents > 0 ? `Unpaid for ${s.days_outstanding} days` : "All paid"}{s.last_paid ? ` · last paid ${s.last_paid}` : ""}
+                </div>
+              </div>
+              <div className={`font-display text-xl font-bold tabular-nums ${s.owed_cents > 0 ? "text-ink" : "text-muted"}`}>{kesCents(Math.max(s.owed_cents, 0))}</div>
+            </div>
+            {s.owed_cents > 0 && (
+              <button onClick={() => setOpen(open === s.id ? null : s.id)} className={`${chip} mt-4`}>
+                <HandCoins className="h-4 w-4 text-lime" /> I paid them
+              </button>
+            )}
+            {open === s.id && <PaySupplier bizId={bizId} s={s} onDone={() => { setOpen(null); book.reload(); onChanged(); }} />}
+          </Glass>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Debtors() {
-  const { biz, touched } = useBusiness();
+  const { biz, touched, version } = useBusiness();
+  const [side, setSide] = useState<"in" | "out">("in");
   const book = useApi<DebtorsBook>(biz ? `/business/${biz.id}/debtors` : null);
   if (!biz) return null;
   const changed = () => { book.reload(); touched(); };
@@ -238,9 +332,16 @@ export default function Debtors() {
   const total = d?.total_cents ?? 0;
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={biz.name} title="Debtors">
-        <AddCustomer bizId={biz.id} onAdded={changed} />
+      <PageHeader eyebrow={biz.name} title="Owed">
+        {side === "in" && <AddCustomer bizId={biz.id} onAdded={changed} />}
       </PageHeader>
+      <div className="inline-flex rounded-full border border-white/10 p-1 text-sm" role="tablist">
+        {([["in", "Owed to you"], ["out", "You owe"]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={side === k} onClick={() => setSide(k)}
+            className={`rounded-full px-4 py-1.5 ${side === k ? "bg-white/10 font-semibold text-ink" : "text-muted"}`}>{label}</button>
+        ))}
+      </div>
+      {side === "out" ? <YouOwe bizId={biz.id} onChanged={touched} version={version} /> : <>
       {book.error && <ErrorNote message={book.error} onRetry={book.reload} />}
       {d && (
         <Glass className="max-w-3xl">
@@ -280,6 +381,7 @@ export default function Debtors() {
         {(d?.customers ?? []).map((c) => <DebtorCard key={c.id} c={c} bizId={biz.id} onChanged={changed} />)}
       </div>
       <p className="text-xs text-muted">Payments clear the oldest debt first. Credit sales count as sales on the day you sell, not the day you're paid.</p>
+      </>}
     </div>
   );
 }

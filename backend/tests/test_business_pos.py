@@ -98,3 +98,19 @@ def test_sales_mode_setting(client, biz):
     r = client.patch(f"/api/business/{biz}", json={"sales_mode": "quick"})
     assert r.status_code == 200 and r.json()["sales_mode"] == "quick"
     assert client.patch(f"/api/business/{biz}", json={"sales_mode": "everything"}).status_code == 422
+
+
+def test_unpaid_delivery_goes_to_what_you_owe(client, biz, db_session):
+    bad = client.post(f"/api/business/{biz}/restocks", json={
+        "date": TODAY, "method": "unpaid", "lines": [{"name": "Cement", "qty": 10, "total": 6_500}]})
+    assert bad.status_code == 422  # needs the supplier's name
+    client.post(f"/api/business/{biz}/restocks", json={
+        "date": TODAY, "method": "unpaid", "supplier": "Mabati Wholesalers",
+        "lines": [{"name": "Cement", "qty": 10, "total": 6_500}]})
+    book = client.get(f"/api/business/{biz}/creditors").json()
+    assert book["total_cents"] == 650_000 and book["summary"] == "You owe 1 supplier KES 6,500."
+    sid = book["suppliers"][0]["id"]
+    r = client.post(f"/api/business/{biz}/suppliers/{sid}/payments", json={"amount": 4_000, "date": TODAY, "method": "mpesa"})
+    assert r.status_code == 201 and r.json()["total_cents"] == 250_000
+    bal = ledger.balances(db_session, biz)
+    assert bal["2000"] == 250_000 and bal["5000"] == 650_000 and bal["1010"] == -400_000

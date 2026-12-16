@@ -679,3 +679,40 @@ def restock(business_id: int, body: RestockIn, db: Session = Depends(get_db), us
         raise HTTPException(status_code=422, detail=str(e))
     ids = {m.item_id for m in moves}
     return [r for r in pos.catalog(db, business_id, date.today()) if r["id"] in ids]
+
+
+# ---------- suppliers the business owes ----------
+class SupplierPaymentIn(BaseModel):
+    amount: float = Field(..., gt=0, le=1_000_000_000)
+    date: date
+    method: str = Field("mpesa", pattern=r"^(mpesa|cash|bank|statement)$")
+    statement_entry_id: int | None = None
+
+
+@router.get("/{business_id}/creditors")
+def creditors_book(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Suppliers the business owes for stock taken on credit. Amounts in cents."""
+    biz = owner_only(db, user, business_id)
+    return debtors.supplier_book(db, biz, date.today())
+
+
+@router.post("/{business_id}/suppliers/{supplier_id}/payments", status_code=201)
+def pay_supplier(business_id: int, supplier_id: int, body: SupplierPaymentIn, db: Session = Depends(get_db),
+                 user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    s = db.get(models.Counterparty, supplier_id)
+    if not s or s.business_id != business_id or s.kind != "supplier":
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    try:
+        debtors.pay_supplier(db, user, s, dollars_to_cents(body.amount), body.date, body.method, body.statement_entry_id)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return debtors.supplier_book(db, biz, date.today())
+
+
+@router.get("/{business_id}/payments-out")
+def unlinked_payments_out(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Recent M-Pesa money-out still waiting to be sorted (to link a supplier payment or a delivery)."""
+    owner_only(db, user, business_id)
+    return debtors.payments_out(db, business_id)

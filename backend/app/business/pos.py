@@ -133,6 +133,8 @@ def record_restock(db: Session, user: models.User, business: models.Business, wh
     if not lines:
         raise LedgerError("Add at least one item.")
     supplier = None
+    if method == "unpaid" and not (supplier_name and _clean(supplier_name)):
+        raise LedgerError("Who is the supplier? Wexlo needs the name to track what you owe them.")
     if supplier_name and _clean(supplier_name):
         name = _clean(supplier_name)
         supplier = (db.query(models.Counterparty)
