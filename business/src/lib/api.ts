@@ -83,3 +83,13 @@ export type CashDay = {
   level: "info" | "good" | "watch"; math: string[];
 };
 export type CashHistory = { days: CashDay[]; summary: string; short_days: number; checked_days: number; short_total_cents: number };
+
+export type Debtor = {
+  id: number; name: string; phone: string | null; owed_cents: number; oldest_unpaid: string | null;
+  days_outstanding: number; buckets: Record<string, number>; last_paid: string | null; level: "watch" | "info";
+  reminder: { en: string; sw: string; whatsapp_en: string | null; whatsapp_sw: string | null };
+};
+export type DebtorsBook = {
+  customers: Debtor[]; total_cents: number; buckets: Record<string, number>; summary: string; math: string[];
+};
+export type Receipt = { id: number; date: string; memo: string | null; amount_cents: number };

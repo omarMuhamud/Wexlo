@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import cash, forecast, insights, ledger, payroll
+from app.business import cash, debtors, forecast, insights, ledger, payroll
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars, dollars_to_cents
@@ -379,3 +379,112 @@ def save_cash_up(business_id: int, body: CashUpIn, db: Session = Depends(get_db)
 def cash_ups(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     owner_only(db, user, business_id)
     return cash.history(db, business_id)
+
+
+# ---------- debtors book: customers who buy on credit ----------
+class CustomerIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    phone: str | None = Field(None, max_length=20)
+
+
+class CustomerPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    phone: str | None = Field(None, max_length=20)
+
+
+class CreditSaleIn(BaseModel):
+    amount: float = Field(..., gt=0, le=100_000_000)
+    date: date
+    note: str | None = Field(None, max_length=80)
+
+
+class DebtPaymentIn(BaseModel):
+    amount: float = Field(..., gt=0, le=100_000_000)
+    date: date
+    method: str = Field("mpesa", pattern=r"^(mpesa|cash|statement)$")
+    statement_entry_id: int | None = None
+
+
+def _own_customer(db: Session, business_id: int, customer_id: int) -> models.Counterparty:
+    c = db.get(models.Counterparty, customer_id)
+    if not c or c.business_id != business_id or c.kind != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found")
+    return c
+
+
+def _customer_row(db: Session, biz: models.Business, customer_id: int) -> dict:
+    return next(r for r in debtors.book(db, biz, date.today())["customers"] if r["id"] == customer_id)
+
+
+@router.get("/{business_id}/debtors")
+def debtors_book(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Who owes the business, how long, and reminder drafts. Amounts in cents."""
+    biz = owner_only(db, user, business_id)
+    return debtors.book(db, biz, date.today())
+
+
+@router.post("/{business_id}/customers", status_code=201)
+def add_customer(business_id: int, body: CustomerIn, db: Session = Depends(get_db),
+                 user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    name = body.name.strip()
+    if body.phone and not debtors.kenyan_phone(body.phone):
+        raise HTTPException(status_code=422, detail="Use a Kenyan mobile number, like 0712 345 678.")
+    exists = (db.query(models.Counterparty)
+              .filter(models.Counterparty.business_id == business_id, models.Counterparty.kind == "customer",
+                      func.lower(models.Counterparty.name) == name.lower()).first())
+    if exists:
+        raise HTTPException(status_code=409, detail=f"{name} is already in your customers.")
+    c = models.Counterparty(business_id=business_id, name=name, phone=body.phone, kind="customer")
+    db.add(c)
+    db.commit()
+    return _customer_row(db, biz, c.id)
+
+
+@router.patch("/{business_id}/customers/{customer_id}")
+def edit_customer(business_id: int, customer_id: int, body: CustomerPatch, db: Session = Depends(get_db),
+                  user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    c = _own_customer(db, business_id, customer_id)
+    data = body.model_dump(exclude_unset=True)
+    if data.get("phone") and not debtors.kenyan_phone(data["phone"]):
+        raise HTTPException(status_code=422, detail="Use a Kenyan mobile number, like 0712 345 678.")
+    if data.get("name"):
+        c.name = data["name"].strip()
+    if "phone" in data:
+        c.phone = data["phone"] or None
+    db.commit()
+    return _customer_row(db, biz, c.id)
+
+
+@router.post("/{business_id}/customers/{customer_id}/credit-sales", status_code=201)
+def add_credit_sale(business_id: int, customer_id: int, body: CreditSaleIn, db: Session = Depends(get_db),
+                    user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    c = _own_customer(db, business_id, customer_id)
+    try:
+        debtors.credit_sale(db, user, c, dollars_to_cents(body.amount), body.date, body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return _customer_row(db, biz, c.id)
+
+
+@router.post("/{business_id}/customers/{customer_id}/payments", status_code=201)
+def add_debt_payment(business_id: int, customer_id: int, body: DebtPaymentIn, db: Session = Depends(get_db),
+                     user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    c = _own_customer(db, business_id, customer_id)
+    try:
+        debtors.payment(db, user, c, dollars_to_cents(body.amount), body.date, body.method, body.statement_entry_id)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return _customer_row(db, biz, c.id)
+
+
+@router.get("/{business_id}/receipts")
+def unlinked_receipts(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Recent M-Pesa money-in not linked to a customer yet (to record a debt paid by M-Pesa)."""
+    owner_only(db, user, business_id)
+    return debtors.receipts(db, business_id)

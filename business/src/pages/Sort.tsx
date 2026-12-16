@@ -13,12 +13,30 @@ function guessPayee(memo: string | null): string {
   return m && !/original conversation/i.test(m[1]) ? m[1].trim() : "";
 }
 
+/** M-Pesa paybills of Kenyan banks (paybillke.com, Aug 2026): paying one is often a move to the owner's own account. */
+const BANK_PAYBILLS: Record<string, string> = {
+  "247247": "Equity Bank", "522522": "KCB", "400200": "Co-op Bank", "880100": "NCBA", "329329": "Standard Chartered",
+  "303030": "Absa", "222111": "Family Bank", "600100": "Stanbic", "542542": "I&M Bank", "516600": "DTB",
+};
+const OWN_MONEY: Record<string, { out: string; in: string }> = {
+  "1020": { out: "Moved to my bank account", in: "Moved from my bank account" },
+  "1000": { out: "Withdrawn to the till (cash)", in: "Cash from the till deposited" },
+};
+
+function bankHint(memo: string | null): string | null {
+  const m = memo?.match(/\b(\d{6})\b/);
+  return m && BANK_PAYBILLS[m[1]] ? BANK_PAYBILLS[m[1]] : null;
+}
+
 function Row({ e, options, bizId, onSaved }: { e: BizEntry; options: BizAccount[]; bizId: number; onSaved: () => void }) {
   const [code, setCode] = useState("");
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const payee = guessPayee(e.memo);
+  const bank = e.amount < 0 ? bankHint(e.memo) : null;
+  const own = options.filter((a) => a.code in OWN_MONEY);
+  const rest = options.filter((a) => !(a.code in OWN_MONEY));
 
   async function save(next: string) {
     setCode(next);
@@ -48,7 +66,12 @@ function Row({ e, options, bizId, onSaved }: { e: BizEntry; options: BizAccount[
         <select aria-label="Category" disabled={busy} value={code} onChange={(ev) => save(ev.target.value)}
           className="max-w-56 rounded-xl border border-white/10 bg-midnight px-2 py-1.5 text-sm text-ink">
           <option value="">Choose…</option>
-          {options.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+          {rest.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+          {own.length > 0 && (
+            <optgroup label="Your own money moving (not a cost)">
+              {own.map((a) => <option key={a.code} value={a.code}>{OWN_MONEY[a.code][e.amount < 0 ? "out" : "in"]}</option>)}
+            </optgroup>
+          )}
         </select>
         {payee && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
@@ -57,6 +80,12 @@ function Row({ e, options, bizId, onSaved }: { e: BizEntry; options: BizAccount[
           </label>
         )}
       </div>
+      {bank && (
+        <p className="text-xs text-gold sm:col-span-2">
+          This is the {bank} paybill. If you deposited into your own account, pick "Moved to my bank account". If it paid someone
+          (like the landlord), pick what it was for.
+        </p>
+      )}
       {err && <p role="alert" className="text-xs text-coral sm:col-span-2">{err}</p>}
     </li>
   );
@@ -69,8 +98,8 @@ export default function Sort() {
   const opts = useMemo(() => {
     const all = accounts.data ?? [];
     return {
-      out: all.filter((a) => (a.type === "expense" && a.code !== "6900") || ["3100", "1100", "2000", "2100", "1500", "1200"].includes(a.code)),
-      in: all.filter((a) => (a.type === "income" && a.code !== "4900") || ["3000", "1100", "2100"].includes(a.code)),
+      out: all.filter((a) => (a.type === "expense" && a.code !== "6900") || ["3100", "1100", "2000", "2100", "1500", "1200", "1020", "1000"].includes(a.code)),
+      in: all.filter((a) => (a.type === "income" && a.code !== "4900") || ["3000", "1100", "2100", "1020", "1000"].includes(a.code)),
     };
   }, [accounts.data]);
 

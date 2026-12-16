@@ -7,6 +7,7 @@ import Audit from "./pages/Audit";
 import AuthScreen from "./pages/AuthScreen";
 import Cash from "./pages/Cash";
 import CreateBusiness from "./pages/CreateBusiness";
+import Debtors from "./pages/Debtors";
 import Sort from "./pages/Sort";
 import Staff from "./pages/Staff";
 import Today from "./pages/Today";
@@ -22,6 +23,7 @@ function Books() {
       <Route path="/" element={<Today />} />
       <Route path="/audit" element={<Audit />} />
       <Route path="/cash" element={<Cash />} />
+      <Route path="/debtors" element={<Debtors />} />
       <Route path="/staff" element={<Staff />} />
       <Route path="/sort" element={<Sort />} />
       <Route path="/upload" element={<Upload />} />

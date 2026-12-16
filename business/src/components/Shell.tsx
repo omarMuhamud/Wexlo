@@ -1,4 +1,4 @@
-import { Banknote, FileUp, LayoutGrid, ListChecks, LogOut, Sun, Users } from "lucide-react";
+import { Banknote, BookUser, FileUp, LayoutGrid, ListChecks, LogOut, Sun, Users } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
@@ -9,6 +9,7 @@ function useNav() {
   return [
     { to: "/", label: "Today", icon: Sun },
     { to: "/cash", label: "Cash-up", short: "Cash", icon: Banknote },
+    { to: "/debtors", label: "Debtors", short: "Owed", icon: BookUser },
     { to: "/audit", label: "Audit", icon: LayoutGrid },
     { to: "/sort", label: toSort ? `To sort (${toSort})` : "To sort", short: "To sort", icon: ListChecks },
     { to: "/staff", label: "Staff", icon: Users },
