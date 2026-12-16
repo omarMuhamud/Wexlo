@@ -20,6 +20,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) return undefined as T;
   if (!res.ok) {
     const text = await res.text();
+    // The Vite dev proxy answers an empty 5xx when the API on :8000 is not running.
+    if (res.status >= 500 && !text) throw new ApiError(0, "API not reachable");
     let detail = text;
     try {
       const j = JSON.parse(text);

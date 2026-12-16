@@ -9,7 +9,7 @@ function friendly(message: string): string {
   if (message.startsWith("422")) return "Check your details: a valid email and a password of at least 10 characters.";
   if (message.startsWith("500") && message.includes("SECRET_KEY")) return "Server setup: add a SECRET_KEY (32+ characters) to backend/.env and restart the API.";
   if (message.startsWith("5")) return `The API hit an error (${message.slice(0, 3)}). Check the backend terminal for the details.`;
-  return "Couldn't reach Wexlo. Is the API running on :8000?";
+  return "Couldn't reach Wexlo. The backend isn't running: start it in Terminal 1 with uvicorn, then try again.";
 }
 
 export default function AuthScreen() {
