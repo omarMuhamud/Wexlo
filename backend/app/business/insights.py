@@ -225,7 +225,10 @@ def audit(db: Session, business: models.Business, start: date | None = None, end
                              "over_vat_line": yearly >= VAT_LINE}))
 
     insights += trends(rows, first, last)
+    from app.business.advice import actions  # here to avoid a circular import
+
     return {
+        "actions": actions(db, business, rows, total, first, last, date.today()),
         "business": business.name, "has_data": True, "start": first, "end": last, "days": days,
         "insights": [i.__dict__ for i in insights],
         "note": "Estimates from the M-Pesa statement only: cash sales and bank money are not included yet.",

@@ -1,10 +1,10 @@
-import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, Info, Printer } from "lucide-react";
+import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, Info, PiggyBank, Printer, TrendingDown, Zap } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
-import type { Audit as AuditData, AuditInsight } from "../lib/api";
-import { useBusiness } from "../lib/business";
+import type { Audit as AuditData, AuditAction, AuditActions, AuditInsight } from "../lib/api";
+import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
 
 const LEVEL = {
@@ -36,6 +36,58 @@ function InsightCard({ i }: { i: AuditInsight }) {
           </ul>
         </>
       )}
+    </Glass>
+  );
+}
+
+const KIND = {
+  save: { icon: PiggyBank, text: "text-lime", label: "Save" },
+  warn: { icon: TrendingDown, text: "text-gold", label: "Warning" },
+  edge: { icon: Zap, text: "text-teal", label: "Your edge" },
+} as const;
+
+function MathList({ math }: { math: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className="no-print mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium hover:bg-white/[0.08]">
+        <Calculator className="h-3.5 w-3.5 text-lime" aria-hidden /> Show the math
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      <ul className={`${open ? "" : "hidden print:block"} mt-3 space-y-0.5 rounded-2xl border border-white/[0.06] bg-midnight/50 p-4 font-mono text-[12.5px] text-muted`}>
+        {math.map((m, k) => <li key={k}>{m}</li>)}
+      </ul>
+    </>
+  );
+}
+
+function ActionRow({ a }: { a: AuditAction }) {
+  const K = KIND[a.kind];
+  return (
+    <li className="break-inside-avoid border-b border-white/[0.06] py-4 last:border-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <K.icon className={`h-4 w-4 ${K.text}`} aria-hidden />
+        <span className={`text-[11px] font-medium uppercase tracking-wider ${K.text}`}>{K.label}</span>
+        <h3 className="font-semibold">{a.title}</h3>
+        {a.monthly_cents > 0 && (
+          <span className={`ml-auto tabular-nums text-sm font-semibold ${K.text}`}>
+            {a.kind === "save" ? "+" : ""}{kesCents(a.monthly_cents)}/month{a.kind === "warn" ? " at stake" : ""}
+          </span>
+        )}
+      </div>
+      <p className="mt-1.5 text-[15px] leading-relaxed text-ink/90">{a.text}</p>
+      {a.math.length > 0 && <MathList math={a.math} />}
+    </li>
+  );
+}
+
+function WhatToDo({ actions }: { actions: AuditActions }) {
+  return (
+    <Glass className="mb-5 border-lime/20">
+      <div className="text-xs uppercase tracking-wider text-muted">What to do</div>
+      <p className={`mt-1 font-display font-bold ${actions.monthly_saving_cents > 0 ? "text-2xl text-lime" : "text-lg"}`}>{actions.headline}</p>
+      {actions.items.length > 0 && <ul className="mt-2">{actions.items.map((a) => <ActionRow key={a.key} a={a} />)}</ul>}
     </Glass>
   );
 }
@@ -76,6 +128,7 @@ export default function Audit() {
           </button>
         </div>
       </div>
+      {a.actions && <WhatToDo actions={a.actions} />}
       <div className="grid gap-4 md:grid-cols-2">
         {a.insights.map((i) => <InsightCard key={i.key} i={i} />)}
       </div>

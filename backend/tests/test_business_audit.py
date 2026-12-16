@@ -98,3 +98,33 @@ def test_helpers():
     assert insights.payee("Customer Transfer to 0712***678 AMINA HASSAN") == "AMINA HASSAN"
     assert insights.payee("Customer Transfer of Funds Charge") is None
     assert insights._complete_months(date(2026, 9, 3), date(2026, 11, 30)) == ["2026-10", "2026-11"]
+
+
+def test_actions_put_a_figure_on_each_saving(client, shop, db_session):
+    acts = client.get(f"/api/business/{shop}/audit").json()["actions"]
+    items = {a["key"]: a for a in acts["items"]}
+    # Sep sales: 30 days + 4 Saturdays; Nov: 30 days + 4 Saturdays -> equal, so stock should have stayed at 100,000
+    s = items["stock_margin"]
+    assert s["kind"] == "save" and s["monthly_cents"] == 15_000_000 - 10_000_000
+    assert s["math"][-1] == "Extra = KES 150,000 - KES 100,000 = KES 50,000"
+    assert "payee_JUMA HARDWARE" not in items  # already inside the stock figure
+    boda = items["payee_BODA JOE"]
+    assert boda["monthly_cents"] == 600_000 and boda["kind"] == "save"
+    assert items["best_day"]["kind"] == "edge" and "Saturday" in items["best_day"]["title"]
+    assert acts["monthly_saving_cents"] == 5_600_000
+    assert acts["headline"] == "Wexlo found about KES 56,000 a month the business could keep."
+    assert "sales_slide" not in items  # sales are flat
+
+
+def test_sales_slide_warning(client, db_session):
+    biz = client.post("/api/business", json={"name": "Duka"}).json()["id"]
+    d, day = date(2026, 11, 3), 0
+    while d <= date(2026, 11, 30):  # 4 weeks: 10,000 / 9,000 / 8,000 / 7,000 a day
+        _book(db_session, biz, d, "4000", (10_000 - 1_000 * (day // 7)) * 100, "Funds received from 0700***111 - WALK IN")
+        d += timedelta(days=1)
+        day += 1
+    db_session.commit()
+    items = {a["key"]: a for a in client.get(f"/api/business/{biz}/audit").json()["actions"]["items"]}
+    w = items["sales_slide"]
+    assert w["kind"] == "warn" and w["monthly_cents"] == 9_000_000  # 21,000 a week x 30 / 7
+    assert "down 30%" in w["text"]

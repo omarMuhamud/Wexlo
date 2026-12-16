@@ -57,8 +57,10 @@ export type BizImport = {
 export type AuditInsight = { key: string; title: string; text: string; level: "info" | "good" | "watch"; math: string[]; data: Record<string, unknown> };
 export type Audit = {
   business: string; has_data: boolean; message?: string; start?: string; end?: string; days?: number;
-  insights: AuditInsight[]; note?: string;
+  insights: AuditInsight[]; note?: string; actions?: AuditActions;
 };
+export type AuditAction = { key: string; kind: "save" | "warn" | "edge"; title: string; text: string; monthly_cents: number; math: string[] };
+export type AuditActions = { headline: string; monthly_saving_cents: number; items: AuditAction[] };
 
 export type ForecastDay = { date: string; balance_cents: number; in_cents: number; out_cents: number };
 export type Today = {
