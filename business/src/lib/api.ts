@@ -44,7 +44,8 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
 
 export type Me = { id: number; name: string; email: string };
 
-export type Business = { id: number; name: string; kra_pin: string | null; currency: string; role: string };
+export type Business = { id: number; name: string; kra_pin: string | null; currency: string; role: string; sales_mode: SalesMode };
+export type SalesMode = "close" | "quick" | "stock";
 export type BizAccount = { code: string; name: string; type: string; balance: number };
 export type BizEntry = {
   id: number; date: string; memo: string | null; source: string; amount: number;
@@ -95,3 +96,16 @@ export type DebtorsBook = {
   customers: Debtor[]; total_cents: number; buckets: Record<string, number>; summary: string; math: string[];
 };
 export type Receipt = { id: number; date: string; memo: string | null; amount_cents: number };
+
+export type PosItem = {
+  id: number; name: string; unit: string; price_cents: number | null; cost_cents: number | null; margin_cents: number | null;
+  pack_name: string | null; pack_size: number | null; pack_price_cents: number | null; track_stock: boolean;
+  stock_milli: number | null; sold_per_day_milli: number; times_sold: number; days_left: number | null; low: boolean; ask_count: boolean;
+};
+export type PosSale = {
+  id: number; method: "mpesa" | "cash" | "credit" | "bank"; total_cents: number; customer_id: number | null; time: string | null;
+  lines: { name: string; qty_milli: number; unit_price_cents: number; total_cents: number }[];
+};
+export type PosDay = {
+  date: string; count: number; total_cents: number; by_method_cents: Record<"mpesa" | "cash" | "credit" | "bank", number>; sales: PosSale[];
+};

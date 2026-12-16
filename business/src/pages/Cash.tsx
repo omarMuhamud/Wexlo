@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
-import { api, type BizAccount, type CashDay, type CashHistory } from "../lib/api";
+import { api, type BizAccount, type CashDay, type CashHistory, type PosDay } from "../lib/api";
 import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
 
@@ -37,6 +37,8 @@ export default function Cash() {
   const hist = useApi<CashHistory>(biz ? `/business/${biz.id}/cashups?v=${version}` : null);
   const [day, setDay] = useState(today());
   const [sales, setSales] = useState("");
+  const posDay = useApi<PosDay>(biz && biz.sales_mode !== "close" ? `/business/${biz.id}/sales?day=${day}&v=${version}` : null);
+  const posCash = posDay.data?.by_method_cents.cash ?? 0;
   const [outs, setOuts] = useState<Out[]>([]);
   const [deposit, setDeposit] = useState("");
   const [counted, setCounted] = useState("");
@@ -82,8 +84,9 @@ export default function Cash() {
               <label className="grid gap-1 text-xs text-muted">Day
                 <input type="date" required value={day} onChange={(e) => setDay(e.target.value)} className={input} />
               </label>
-              <label className="grid gap-1 text-xs text-muted">Cash sales today (KES)
+              <label className="grid gap-1 text-xs text-muted">{posCash > 0 ? "Other cash sales, not entered in Sell (KES)" : "Cash sales today (KES)"}
                 <input type="number" min="0" inputMode="numeric" value={sales} onChange={(e) => setSales(e.target.value)} className={input} placeholder="0" />
+                {posCash > 0 && <span className="text-[11px] text-teal">{kesCents(posCash)} of cash sales from Sell is already counted.</span>}
               </label>
             </div>
 
