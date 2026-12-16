@@ -137,18 +137,50 @@ export default function Cash() {
               <ul className="mt-4 divide-y divide-white/[0.06] text-sm">
                 {hist.data.days.map((d) => (
                   <li key={d.date} className="flex items-center justify-between gap-3 py-2">
-                    <span className="text-muted">{d.date}</span>
-                    <span className="tabular-nums">{d.counted_cents != null ? kesCents(d.counted_cents) : "-"}</span>
-                    <span className={`w-28 text-right tabular-nums ${d.gap_cents == null ? "text-muted" : d.level === "good" ? "text-teal" : "text-gold"}`}>
+                    <span className="min-w-0 text-muted"><span className="whitespace-nowrap">{d.date}</span>{d.by && <span className="block text-xs text-muted/70 sm:ml-2 sm:inline">{d.by}</span>}</span>
+                    <span className="whitespace-nowrap tabular-nums">{d.counted_cents != null ? kesCents(d.counted_cents) : "-"}</span>
+                    <span className={`w-28 shrink-0 whitespace-nowrap text-right tabular-nums ${d.gap_cents == null ? "text-muted" : d.level === "good" ? "text-teal" : "text-gold"}`}>
                       {d.gap_cents == null ? "first count" : d.level === "good" ? "matches" : `${d.gap_cents > 0 ? "+" : "-"}${kesCents(Math.abs(d.gap_cents))}`}
                     </span>
                   </li>
                 ))}
               </ul>
+              {hist.data.by_person && hist.data.by_person.people.length > 1 && <ByPerson data={hist.data.by_person} />}
             </>
           )}
         </Glass>
       </div>
+    </div>
+  );
+}
+
+function ByPerson({ data }: { data: NonNullable<CashHistory["by_person"]> }) {
+  return (
+    <div className="mt-6 border-t border-white/[0.06] pt-5">
+      <h3 className="font-display text-base font-semibold">By person</h3>
+      <p className="mt-1 text-sm text-muted">{data.summary}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {data.people.map((p) => (
+          <div key={p.user_id ?? "none"} className={`rounded-xl border p-3 ${p.short_days ? "border-gold/30 bg-gold/[0.04]" : "border-white/[0.06]"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-medium">{p.name}</span>
+              {p.days_checked > 0 && (p.short_days
+                ? <AlertTriangle size={15} className="shrink-0 text-gold" />
+                : <CheckCircle2 size={15} className="shrink-0 text-teal" />)}
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <dt className="text-muted">Tills closed</dt><dd className="text-right tabular-nums">{p.days_closed}</dd>
+              <dt className="text-muted">Short days</dt><dd className="text-right tabular-nums">{p.short_days} of {p.days_checked}</dd>
+              <dt className="text-muted">Short in total</dt>
+              <dd className={`text-right tabular-nums ${p.short_cents ? "text-gold" : ""}`}>{kesCents(p.short_cents)}</dd>
+              <dt className="text-muted">Sold ({data.sales_days} days)</dt>
+              <dd className="text-right tabular-nums">{kesCents(p.sales_cents)}</dd>
+            </dl>
+            <p className="mt-2 text-xs text-muted">{p.note}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-muted/80">{data.note}</p>
     </div>
   );
 }

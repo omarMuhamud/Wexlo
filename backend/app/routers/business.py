@@ -413,7 +413,9 @@ def save_cash_up(business_id: int, body: CashUpIn, db: Session = Depends(get_db)
 @router.get("/{business_id}/cashups")
 def cash_ups(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     owner_only(db, user, business_id)
-    return cash.history(db, business_id)
+    out = cash.history(db, business_id)
+    out["by_person"] = cash.by_person(db, business_id, out["days"])
+    return out
 
 
 # ---------- debtors book: customers who buy on credit ----------

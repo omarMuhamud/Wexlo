@@ -151,3 +151,72 @@ def till_now(db: Session, business_id: int) -> tuple[date, int] | None:
     c = (db.query(models.CashCount).filter_by(business_id=business_id)
          .order_by(models.CashCount.date.desc(), models.CashCount.id.desc()).first())
     return (c.date, int(c.counted_cents)) if c else None
+
+
+def by_person(db: Session, business_id: int, days: list[dict] | None = None, sales_days: int = 30) -> dict:
+    """Till results side by side, grouped by who closed the till, plus what each person sold.
+
+    A short day is linked to whoever did that day's count. That tells the owner where to
+    look first, not who took anything: the gap covers everything since the previous count.
+    """
+    days = days if days is not None else history(db, business_id)["days"]
+    counts = {c.date: c.created_by for c in db.query(models.CashCount).filter(
+        models.CashCount.business_id == business_id, models.CashCount.date.in_([d["date"] for d in days]))}
+    since = date.fromordinal(date.today().toordinal() - sales_days + 1)
+    sales = (db.query(models.Sale.created_by, models.Sale.method, func.count(models.Sale.id), func.sum(models.Sale.total_cents))
+             .filter(models.Sale.business_id == business_id, models.Sale.date >= since)
+             .group_by(models.Sale.created_by, models.Sale.method).all())
+    ids = {u for u in counts.values() if u} | {s[0] for s in sales if s[0]}
+    names = {u.id: u.name for u in db.query(models.User).filter(models.User.id.in_(ids))} if ids else {}
+
+    people: dict[int | None, dict] = {}
+
+    def row(uid: int | None) -> dict:
+        if uid not in people:
+            people[uid] = {"user_id": uid, "name": names.get(uid, "Unknown"), "days_closed": 0, "days_checked": 0,
+                           "short_days": 0, "short_cents": 0, "over_cents": 0,
+                           "sales_count": 0, "sales_cents": 0, "cash_sales_cents": 0}
+        return people[uid]
+
+    for d in days:
+        d["by"] = names.get(counts.get(d["date"]))
+        r = row(counts.get(d["date"]))
+        r["days_closed"] += 1
+        gap = d["gap_cents"]
+        if gap is None:
+            continue
+        r["days_checked"] += 1
+        if gap <= -GAP_TOLERANCE:
+            r["short_days"] += 1
+            r["short_cents"] += -gap
+        elif gap >= GAP_TOLERANCE:
+            r["over_cents"] += gap
+    for uid, method, n, total in sales:
+        r = row(uid)
+        r["sales_count"] += int(n)
+        r["sales_cents"] += int(total or 0)
+        if method == "cash":
+            r["cash_sales_cents"] += int(total or 0)
+
+    rows = sorted(people.values(), key=lambda r: (-r["short_cents"], -r["sales_cents"], r["name"]))
+    for r in rows:
+        if r["days_checked"] == 0:
+            r["note"] = "No till checks yet."
+        elif r["short_days"] == 0:
+            n = r["days_checked"]
+            r["note"] = "Till matched on the 1 day checked." if n == 1 else f"Till matched on all {n} days checked."
+        else:
+            r["note"] = (f"Short on {r['short_days']} of {r['days_checked']} days checked, {kes(r['short_cents'])} in total.")
+    flagged = [r for r in rows if r["short_days"]]
+    if len(rows) < 2:
+        summary = "Add staff logins so each cash-up and sale shows who did it."
+    elif not flagged:
+        summary = "Every person's till checks matched the books."
+    elif len(flagged) == 1 and len([r for r in rows if r["days_checked"]]) > 1:
+        f = flagged[0]
+        summary = (f"Shortfalls only show on days {f['name']} closed ({f['short_days']} days, {kes(f['short_cents'])}). "
+                   "Check for cash sales or payments that weren't entered on those days, then talk it through.")
+    else:
+        summary = "Shortfalls show on days closed by more than one person, so look at how cash is handled overall first."
+    return {"people": rows, "summary": summary, "sales_days": sales_days,
+            "note": "A short day is linked to whoever counted the till that day. The gap covers everything since the previous count."}

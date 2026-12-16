@@ -83,9 +83,16 @@ export type PayRecord = {
 export type CashDay = {
   date: string; cash_sales_cents: number; cash_spent_cents: number; deposited_cents: number;
   counted_cents: number | null; expected_cents: number | null; gap_cents: number | null;
-  level: "info" | "good" | "watch"; math: string[];
+  level: "info" | "good" | "watch"; math: string[]; by?: string | null;
 };
-export type CashHistory = { days: CashDay[]; summary: string; short_days: number; checked_days: number; short_total_cents: number };
+export type TillPerson = {
+  user_id: number | null; name: string; days_closed: number; days_checked: number; short_days: number;
+  short_cents: number; over_cents: number; sales_count: number; sales_cents: number; cash_sales_cents: number; note: string;
+};
+export type CashHistory = {
+  days: CashDay[]; summary: string; short_days: number; checked_days: number; short_total_cents: number;
+  by_person?: { people: TillPerson[]; summary: string; sales_days: number; note: string };
+};
 
 export type Debtor = {
   id: number; name: string; phone: string | null; owed_cents: number; oldest_unpaid: string | null;
