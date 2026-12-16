@@ -219,8 +219,11 @@ class Counterparty(Base):
     business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String, nullable=False)
     phone = Column(String, nullable=True)
-    kind = Column(String, nullable=False, default="other")  # customer | supplier | staff | other
+    # customer | supplier | staff | family | chama | lender | own | other
+    kind = Column(String, nullable=False, default="other")
     kra_pin = Column(String, nullable=True)
+    # Wexlo Shield: the sender's name as M-Pesa writes it (lower case), so money from them is sorted the same way next time
+    match_key = Column(String, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
 
 
@@ -260,6 +263,10 @@ class JournalEntry(Base):
     source_ref = Column(String, nullable=True)  # e.g. M-Pesa receipt "TLF9K2M4QZ:T"; unique per business
     import_id = Column(Integer, ForeignKey("statement_imports.id"), nullable=True, index=True)
     counterparty_id = Column(Integer, ForeignKey("counterparties.id"), nullable=True)
+    # Wexlo Shield: who decided what money in was (pos | auto | sender | owner), and the owner's own words.
+    # The statement line itself stays in memo, untouched, so the label and the original sit side by side.
+    sorted_by = Column(String, nullable=True)
+    owner_note = Column(String, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 

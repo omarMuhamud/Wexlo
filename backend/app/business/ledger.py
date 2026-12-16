@@ -35,6 +35,8 @@ CHART: list[tuple[str, str, str]] = [
     ("2300", "Fuliza / overdraft", "liability"),
     ("3000", "Owner's capital", "equity"),
     ("3100", "Owner drawings (money taken out for personal use)", "equity"),
+    ("3200", "Family and gifts (not income)", "equity"),
+    ("3300", "Chama payouts (not income)", "equity"),
     ("4000", "Sales", "income"),
     ("4100", "Other income", "income"),
     ("4900", "Money in to review", "income"),
@@ -84,7 +86,15 @@ def seed_chart(db: Session, business: models.Business) -> None:
 
 
 def accounts_by_code(db: Session, business_id: int) -> dict[str, models.LedgerAccount]:
-    return {a.code: a for a in db.query(models.LedgerAccount).filter_by(business_id=business_id).all()}
+    accts = {a.code: a for a in db.query(models.LedgerAccount).filter_by(business_id=business_id).all()}
+    missing = [(c, n, t) for c, n, t in CHART if c not in accts]
+    if accts and missing:  # accounts added to the chart after this business was set up
+        for code, name, typ in missing:
+            a = models.LedgerAccount(business_id=business_id, code=code, name=name, type=typ, is_system=True)
+            db.add(a)
+            accts[code] = a
+        db.flush()
+    return accts
 
 
 def post_entry(db: Session, business_id: int, when: date, lines: list[Line], memo: str | None = None,
@@ -139,7 +149,11 @@ def account_for(t: MpesaTxn, accts: dict[str, models.LedgerAccount], rules: list
     if t.amount_cents < 0 and UTILITY_WORDS.search(t.details):
         return accts["6300"].id
     table = KIND_ACCOUNT_IN if t.amount_cents > 0 else KIND_ACCOUNT_OUT
-    return accts[table.get(t.kind, "4900" if t.amount_cents > 0 else "6900")].id
+    code = table.get(t.kind, "4900" if t.amount_cents > 0 else "6900")
+    if t.amount_cents > 0:
+        from app.business.shield import auto_code  # bank transfers and loan payouts aren't income
+        code = auto_code(t.details, code)
+    return accts[code].id
 
 
 def import_statement(db: Session, user: models.User, business: models.Business, st: Statement) -> models.StatementImport:
@@ -157,6 +171,7 @@ def import_statement(db: Session, user: models.User, business: models.Business, 
     db.flush()
     mpesa_id = accts[MPESA].id
     # M-Pesa sales already rung up on the POS, not yet matched to a statement line
+    posted: list[models.JournalEntry] = []
     pos_open = (db.query(models.JournalEntry)
                 .filter(models.JournalEntry.business_id == business.id, models.JournalEntry.source == "pos",
                         models.JournalEntry.import_id.is_(None))
@@ -181,10 +196,14 @@ def import_statement(db: Session, user: models.User, business: models.Business, 
             lines = [Line(mpesa_id, debit_cents=amt), Line(other, credit_cents=amt)]
         else:
             lines = [Line(other, debit_cents=amt), Line(mpesa_id, credit_cents=amt)]
-        post_entry(db, business.id, t.completed_at.date(), lines, memo=t.details, source="statement",
-                   source_ref=ref, import_id=imp.id, created_by=user.id)
+        e = post_entry(db, business.id, t.completed_at.date(), lines, memo=t.details, source="statement",
+                       source_ref=ref, import_id=imp.id, created_by=user.id)
+        if t.amount_cents > 0 and not any(text in t.details.lower() for text, _ in rules):
+            posted.append(e)
         existing.add(ref)
         imp.imported_count += 1
+    from app.business.shield import apply_known_senders  # money from senders the owner already named
+    apply_known_senders(db, business.id, posted)
     try:
         db.commit()
     except IntegrityError:  # two uploads at once: the unique source_ref keeps the ledger clean

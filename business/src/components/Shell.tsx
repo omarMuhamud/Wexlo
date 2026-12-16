@@ -1,4 +1,4 @@
-import { Banknote, BookUser, ShoppingBasket, FileUp, LayoutGrid, ListChecks, LogOut, Sun, Users } from "lucide-react";
+import { Banknote, BookUser, ShoppingBasket, FileUp, LayoutGrid, ListChecks, LogOut, ShieldCheck, Sun, Users } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
@@ -14,13 +14,14 @@ function useNav() {
   }
   return [
     { to: "/", label: "Today", icon: Sun },
+    { to: "/shield", label: "Shield", icon: ShieldCheck },
     { to: "/sell", label: "Sell", icon: ShoppingBasket },
     { to: "/cash", label: "Cash-up", short: "Cash", icon: Banknote },
     { to: "/debtors", label: "Owed", icon: BookUser },
     { to: "/audit", label: "Audit", icon: LayoutGrid },
     { to: "/sort", label: toSort ? `To sort (${toSort})` : "To sort", short: "To sort", icon: ListChecks },
     { to: "/staff", label: "Staff", icon: Users },
-    { to: "/upload", label: "Upload", icon: FileUp },
+    { to: "/upload", label: "Upload", icon: FileUp, desktopOnly: true },
   ];
 }
 
@@ -131,7 +132,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav aria-label="Main mobile"
         className="no-print safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-midnight/80 px-2 pt-2 backdrop-blur-xl md:hidden">
         <div className="mx-auto flex max-w-md justify-between">
-          {nav.map((n) => (
+          {nav.filter((n) => !("desktopOnly" in n)).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === "/"}
               className={({ isActive }) => `flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors ${isActive ? "text-lime" : "text-muted"}`}>
               <n.icon className="h-5 w-5" aria-hidden />

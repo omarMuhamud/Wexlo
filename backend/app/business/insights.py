@@ -129,6 +129,20 @@ def audit(db: Session, business: models.Business, start: date | None = None, end
     profit = sales - spending
     insights: list[Insight] = []
 
+    # 0. Wexlo Shield: what KRA would see coming in, and how much of it is really sales
+    from app.business import shield  # imports this module for kes()
+
+    sh = shield.summary(db, business, start, end)
+    if sh.get("has_data") and sh["money_in_cents"]:
+        asks = len(sh["questions"])
+        text = (f"KRA's data would show {kes(sh['money_in_cents'])} coming into your M-Pesa. "
+                f"Wexlo has shown {kes(sh['not_income_cents'])} of it isn't income (your own transfers, loans, family, chama). ")
+        text += (f"{asks} sender{'s' if asks != 1 else ''} need one answer each to explain the last {kes(sh['unexplained_cents'])}."
+                 if asks or sh["unexplained_cents"] else "Every shilling is explained.")
+        insights.append(Insight("shield", "What KRA would see", text, "watch" if sh["unexplained_cents"] else "good",
+                                sh["math"], {"money_in_cents": sh["money_in_cents"], "not_income_cents": sh["not_income_cents"],
+                                             "unexplained_cents": sh["unexplained_cents"], "questions": asks}))
+
     # 1. profit and daily profit
     daily_sales, daily_profit = sales // days, profit // days
     insights.append(Insight(

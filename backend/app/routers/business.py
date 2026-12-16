@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import briefing, cash, debtors, forecast, insights, ledger, payroll, pos
+from app.business import briefing, cash, debtors, forecast, insights, ledger, payroll, pos, shield
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars, dollars_to_cents
@@ -220,6 +220,66 @@ def categorize(business_id: int, entry_id: int, body: CategorizeIn, db: Session 
         raise HTTPException(status_code=422, detail=str(e))
     db.refresh(entry)
     return _entry_read(entry, {a.id: a for a in accts.values()}, accts[ledger.MPESA].id)
+
+
+# ---------- Wexlo Shield: which money in is really income ----------
+class SenderIn(BaseModel):
+    sender: str = Field(..., min_length=1, max_length=80)  # the sender key Shield showed
+    type: str = Field(..., pattern=r"^(customer|family|chama|lender|own|supplier|other)$")
+    name: str | None = Field(None, max_length=80)
+    note: str | None = Field(None, max_length=200)
+
+
+class LabelIn(BaseModel):
+    kind: str = Field(..., pattern=r"^(sale|other_income|debt_repaid|own_transfer|family|chama|loan|refund)$")
+    note: str | None = Field(None, max_length=200)
+
+
+def _period(start: date | None, end: date | None) -> None:
+    if start and end and start > end:
+        raise HTTPException(status_code=422, detail="Start must be before end")
+
+
+@router.get("/{business_id}/shield")
+def shield_summary(business_id: int, start: date | None = None, end: date | None = None,
+                   db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Money in, sorted: sales vs money that isn't income, and the senders still to name."""
+    biz = owner_only(db, user, business_id)
+    _period(start, end)
+    return shield.summary(db, biz, start, end)
+
+
+@router.post("/{business_id}/shield/senders")
+def shield_sender(business_id: int, body: SenderIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    try:
+        return shield.sort_sender(db, biz, body.sender, body.type, body.name, body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.patch("/{business_id}/shield/entries/{entry_id}")
+def shield_label(business_id: int, entry_id: int, body: LabelIn, db: Session = Depends(get_db),
+                 user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    entry = db.query(models.JournalEntry).filter_by(id=entry_id, business_id=biz.id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    try:
+        return shield.label_entry(db, biz, entry, body.kind, body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/{business_id}/shield/report")
+def shield_report(business_id: int, start: date | None = None, end: date | None = None,
+                  db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """The deposit explanation, line by line, for KRA or a tax agent."""
+    biz = owner_only(db, user, business_id)
+    _period(start, end)
+    return shield.report(db, biz, start, end)
 
 
 @router.get("/{business_id}/audit")

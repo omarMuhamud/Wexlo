@@ -9,6 +9,7 @@ import Cash from "./pages/Cash";
 import CreateBusiness from "./pages/CreateBusiness";
 import Debtors from "./pages/Debtors";
 import Sell from "./pages/Sell";
+import Shield, { ShieldReportPage } from "./pages/Shield";
 import Sort from "./pages/Sort";
 import Staff from "./pages/Staff";
 import Today from "./pages/Today";
@@ -30,6 +31,8 @@ function Books() {
   return (
     <Routes>
       <Route path="/" element={<Today />} />
+      <Route path="/shield" element={<Shield />} />
+      <Route path="/shield/report" element={<ShieldReportPage />} />
       <Route path="/audit" element={<Audit />} />
       <Route path="/cash" element={<Cash />} />
       <Route path="/sell" element={<Sell />} />

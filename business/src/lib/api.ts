@@ -129,3 +129,25 @@ export type CreditorsBook = { suppliers: SupplierOwed[]; total_cents: number; su
 export type BriefPoint = { kind: string; text: string; cents: number | null; link: string | null; to: string | null };
 export type BriefPart = { title: string; points: BriefPoint[]; message: string };
 export type Briefing = { date: string; evening: BriefPart; morning: BriefPart };
+
+// ---------- Wexlo Shield ----------
+export type ShieldKind = "sale" | "other_income" | "debt_repaid" | "own_transfer" | "family" | "chama" | "loan" | "refund" | "unsorted";
+export type SenderType = "customer" | "family" | "chama" | "lender" | "own" | "supplier" | "other";
+export type ShieldQuestion = {
+  sender: string; name: string; count: number; total_cents: number; biggest_cents: number; first: string; last: string;
+  examples: { date: string; amount_cents: number; details: string }[];
+};
+export type ShieldSummary = {
+  has_data: boolean; message?: string; start: string; end: string; headline: string;
+  money_in_cents: number; cash_sales_cents: number; sales_cents: number; confirmed_sales_cents: number; assumed_sales_cents: number;
+  not_income_cents: number; unexplained_cents: number; explained_pct: number; small_senders: number; small_senders_cents: number;
+  kinds: { kind: ShieldKind; label: string; income: boolean | null; count: number; total_cents: number }[];
+  questions: ShieldQuestion[];
+  turnover: { month: string; sales_cents: number; tot_cents: number; due: string; math: string }[];
+  math: string[];
+};
+export type ShieldLine = {
+  id: number; date: string; receipt: string; amount_cents: number; details: string; kind: ShieldKind; label: string;
+  who: string | null; note: string | null; how: string;
+};
+export type ShieldReport = ShieldSummary & { business: string; kra_pin: string | null; lines: ShieldLine[]; note: string };
