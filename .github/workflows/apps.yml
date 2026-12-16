@@ -1,0 +1,84 @@
+name: Apps
+
+# Builds the Android test app and the desktop installers. Run it from the Actions tab
+# ("Run workflow"), giving the hosted Wexlo address, or set the repository variable
+# WEXLO_URL once. The files appear under the run's "Artifacts". See docs/apps.md.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Hosted Wexlo address, e.g. https://wexlo.onrender.com"
+        required: false
+
+env:
+  WEXLO_URL: ${{ inputs.url || vars.WEXLO_URL }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: business
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the address
+        run: |
+          case "$WEXLO_URL" in https://*) ;; *) echo "Give the hosted https:// address (input 'url' or variable WEXLO_URL)"; exit 1;; esac
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: business/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build:app
+        env:
+          VITE_API_URL: ${{ env.WEXLO_URL }}
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug
+        working-directory: business/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wexlo-business-android-test
+          path: business/android/app/build/outputs/apk/debug/app-debug.apk
+
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+            files: desktop/release/*.exe
+          - os: macos-latest
+            target: --mac
+            files: desktop/release/*.dmg
+          - os: ubuntu-latest
+            target: --linux
+            files: desktop/release/*.AppImage
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point the app at the hosted Wexlo
+        run: |
+          case "$WEXLO_URL" in https://*) ;; *) echo "Give the hosted https:// address (input 'url' or variable WEXLO_URL)"; exit 1;; esac
+          printf '{ "url": "%s" }\n' "$WEXLO_URL" > config.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npx electron-builder ${{ matrix.target }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"  # unsigned until there are signing certificates
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wexlo-business-${{ runner.os }}
+          path: ${{ matrix.files }}

@@ -46,10 +46,10 @@ class SecurityHeaders(BaseHTTPMiddleware):
 
 
 app.add_middleware(SecurityHeaders)
-if settings.ALLOWED_ORIGINS:
+if settings.CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Authorization"],

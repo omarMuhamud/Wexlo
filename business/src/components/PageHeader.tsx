@@ -15,7 +15,7 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow: string; titl
 export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div role="alert" className="glass flex flex-wrap items-center justify-between gap-3 border-coral/30 text-sm">
-      <span><span className="font-semibold text-coral">Couldn't load this.</span> <span className="text-muted">Is the API running on :8000? ({message})</span></span>
+      <span><span className="font-semibold text-coral">Couldn't load this.</span> <span className="text-muted">{import.meta.env.DEV ? `Is the API running on :8000? (${message})` : message === "API not reachable" ? "Check your internet connection." : message}</span></span>
       {onRetry && <button onClick={onRetry} className="rounded-full bg-white/10 px-3 py-1.5 text-ink hover:bg-white/15">Try again</button>}
     </div>
   );

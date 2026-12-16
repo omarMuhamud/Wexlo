@@ -1,4 +1,6 @@
-/** Thin fetch wrapper for the shared Wexlo API (proxied at /api by Vite). */
+/** Thin fetch wrapper for the shared Wexlo API (proxied at /api by Vite; the hosted server in the phone apps). */
+import { API_BASE, apiInit } from "./platform";
+
 export const UNAUTHORIZED_EVENT = "wexlo:unauthorized";
 
 /** An error the API answered with: `message` is its readable detail, `status` the HTTP code. */
@@ -9,11 +11,13 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    credentials: "same-origin", // session lives in an httpOnly cookie
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
+  let res: Response;
+  try {
+    // browser: httpOnly session cookie; phone apps: bearer token (see platform.ts)
+    res = await fetch(`${API_BASE}/api${path}`, apiInit(init));
+  } catch {
+    throw new ApiError(0, "API not reachable");
+  }
   if (res.status === 401 && !path.startsWith("/auth/")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
@@ -36,7 +40,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** Multipart upload (statements). Returns the JSON body or throws the API's message. */
 export async function upload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`${API_BASE}/api${path}`, apiInit({ method: "POST", body: form }, false));
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status})`);
   return body as T;

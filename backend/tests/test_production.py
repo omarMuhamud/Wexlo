@@ -103,3 +103,17 @@ def test_default_app_business_for_pilot_host(tmp_path, monkeypatch):
         monkeypatch.undo()
         importlib.reload(settings)
         importlib.reload(main)
+
+
+def test_phone_app_calls_api_with_token(client):
+    """The Capacitor apps send a bearer token from capacitor://localhost (iPhone) or https://localhost (Android)."""
+    r = client.post("/api/auth/signup", json={"name": "Amina", "email": "amina@example.com", "password": "pilot-pass-123456"})
+    token = r.json()["token"]
+    client.cookies.clear()
+    for origin in ("capacitor://localhost", "https://localhost"):
+        pre = client.options("/api/business", headers={"Origin": origin, "Access-Control-Request-Method": "POST",
+                                                        "Access-Control-Request-Headers": "authorization,content-type"})
+        assert pre.status_code == 200 and pre.headers["access-control-allow-origin"] == origin
+        r = client.get("/api/auth/me", headers={"Origin": origin, "Authorization": f"Bearer {token}"})
+        assert r.status_code == 200 and r.json()["name"] == "Amina"
+    assert client.options("/api/business", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}).status_code == 400

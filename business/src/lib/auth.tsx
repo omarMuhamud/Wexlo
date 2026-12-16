@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { api, type Me, UNAUTHORIZED_EVENT } from "./api";
+import { session } from "./platform";
+
+type SessionOut = { user: Me; token?: string };
 
 type AuthState = {
   user: Me | null;
@@ -27,19 +30,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const r = await api<{ user: Me }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    const r = await api<SessionOut>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    session.set(r.token);
     setUser(r.user);
   }, []);
   const staffLogin = useCallback(async (phone: string, pin: string) => {
-    const r = await api<{ user: Me }>("/auth/staff-login", { method: "POST", body: JSON.stringify({ phone, pin }) });
+    const r = await api<SessionOut>("/auth/staff-login", { method: "POST", body: JSON.stringify({ phone, pin }) });
+    session.set(r.token);
     setUser(r.user);
   }, []);
   const signup = useCallback(async (name: string, email: string, password: string) => {
-    const r = await api<{ user: Me }>("/auth/signup", { method: "POST", body: JSON.stringify({ name, email, password }) });
+    const r = await api<SessionOut>("/auth/signup", { method: "POST", body: JSON.stringify({ name, email, password }) });
+    session.set(r.token);
     setUser(r.user);
   }, []);
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
+    session.clear();
     setUser(null);
   }, []);
 

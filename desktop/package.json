@@ -1,0 +1,54 @@
+{
+  "name": "wexlo-business-desktop",
+  "productName": "Wexlo Business",
+  "version": "0.1.0",
+  "description": "Wexlo Business for Windows, Mac and Linux",
+  "private": true,
+  "main": "main.js",
+  "author": "Wexlo",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "app.wexlo.business",
+    "productName": "Wexlo Business",
+    "files": [
+      "main.js",
+      "offline.html",
+      "config.json",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "icon": "build/icon.png",
+    "mac": {
+      "category": "public.app-category.finance",
+      "target": [
+        "dmg"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Finance"
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "repository": "github:omarMuhamud/Wexlo"
+}

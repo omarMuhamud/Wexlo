@@ -9,6 +9,10 @@ function friendly(message: string): string {
   if (message.startsWith("409")) return "There's already an account with that email. Try signing in.";
   if (message.startsWith("429")) return "Too many attempts. Wait a few minutes and try again.";
   if (message.startsWith("422")) return "Check your details: a valid email and a password of at least 10 characters.";
+  if (!import.meta.env.DEV) {
+    if (message.startsWith("5")) return "Wexlo hit a problem on our side. Try again in a minute.";
+    return "Couldn't reach Wexlo. Check your internet connection and try again.";
+  }
   if (message.startsWith("500") && message.includes("SECRET_KEY")) return "Server setup: add a SECRET_KEY (32+ characters) to backend/.env and restart the API.";
   if (message.startsWith("5")) return `The API hit an error (${message.slice(0, 3)}). Check the backend terminal for the details.`;
   return "Couldn't reach Wexlo. The backend isn't running: start it in Terminal 1 with uvicorn, then try again.";

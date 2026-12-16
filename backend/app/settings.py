@@ -15,6 +15,11 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true" if PRODUCTION else "false").lo
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
     "ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5173,http://localhost:5174").split(",") if o.strip()]
 
+# The Android and iPhone apps (Capacitor) load their pages from these local origins and
+# call the hosted API with a bearer token (no cookies), so they are always allowed.
+NATIVE_APP_ORIGINS = ["capacitor://localhost", "https://localhost"]
+CORS_ORIGINS = list(dict.fromkeys(ALLOWED_ORIGINS + NATIVE_APP_ORIGINS))
+
 # Built frontend to serve (frontend/dist). Set by the Dockerfile.
 FRONTEND_DIST = os.getenv("FRONTEND_DIST", "")
 # Wexlo Business is its own app (business/dist) on its own address, served by the same API.
