@@ -20,6 +20,8 @@ class User(Base):
     email = Column(String, unique=True, nullable=False, index=True)
     name = Column(String, nullable=False)
     password_hash = Column(String, nullable=True)  # bcrypt; null for pre-login dev users
+    # staff logins: Kenyan mobile number (2547XXXXXXXX) + a PIN (bcrypt in password_hash)
+    phone = Column(String, unique=True, nullable=True, index=True)
     currency = Column(String, default="USD")  # USD now; KES support is a Phase 1 extension
     created_at = Column(DateTime, server_default=func.now())
 
@@ -189,6 +191,7 @@ class BusinessMember(Base):
     business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     role = Column(String, nullable=False, default="staff")  # owner | staff
+    staff_id = Column(Integer, ForeignKey("staff.id", ondelete="SET NULL"), nullable=True)  # the pay record it belongs to
     created_at = Column(DateTime, server_default=func.now())
 
 

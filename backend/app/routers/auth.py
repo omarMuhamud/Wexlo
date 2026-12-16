@@ -13,6 +13,7 @@ from app.security import (COOKIE_NAME, TOKEN_TTL, check_not_locked, clear_failur
 router = APIRouter()
 
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+STAFF_DOMAIN = "@staff.wexlo.invalid"  # staff accounts have no email; this placeholder can never receive mail
 
 
 class SignupIn(BaseModel):
@@ -24,6 +25,11 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
+
+
+class StaffLoginIn(BaseModel):
+    phone: str = Field(max_length=20)
+    pin: str = Field(pattern=r"^\d{4,8}$")
 
 
 class Me(BaseModel):
@@ -64,10 +70,28 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
     check_not_locked(email)
     user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
+    if user and user.email.endswith(STAFF_DOMAIN):
+        user = None  # staff sign in with their phone and PIN, never here
     if not user or not verify_password(body.password, user.password_hash):
         record_failure(email)
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     clear_failures(email)
+    return _start_session(response, user)
+
+
+@router.post("/staff-login", response_model=Session_)
+def staff_login(body: StaffLoginIn, response: Response, db: Session = Depends(get_db)):
+    from app.business.debtors import kenyan_phone
+
+    phone = kenyan_phone(body.phone)
+    key = f"phone:{phone or body.phone}"
+    check_not_locked(key)
+    user = db.query(models.User).filter_by(phone=phone).first() if phone else None
+    member = db.query(models.BusinessMember).filter_by(user_id=user.id, role="staff").first() if user else None
+    if not user or not member or not verify_password(body.pin, user.password_hash):
+        record_failure(key)
+        raise HTTPException(status_code=401, detail="Phone number or PIN is incorrect")
+    clear_failures(key)
     return _start_session(response, user)
 
 

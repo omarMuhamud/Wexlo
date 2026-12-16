@@ -247,14 +247,18 @@ def catalog(db: Session, business_id: int, today: date) -> list[dict]:
     return out
 
 
-def day(db: Session, business_id: int, when: date) -> dict:
-    sales = (db.query(models.Sale).filter_by(business_id=business_id, date=when)
-             .order_by(models.Sale.created_at.desc(), models.Sale.id.desc()).all())
+def day(db: Session, business_id: int, when: date, created_by: int | None = None) -> dict:
+    """One day's sales; with created_by, only that person's (what a staff member sees)."""
+    q = db.query(models.Sale).filter_by(business_id=business_id, date=when)
+    if created_by is not None:
+        q = q.filter_by(created_by=created_by)
+    sales = q.order_by(models.Sale.created_at.desc(), models.Sale.id.desc()).all()
+    names = {u.id: u.name for u in db.query(models.User).filter(models.User.id.in_({s.created_by for s in sales if s.created_by}))}
     by = {m: 0 for m in PAID_TO}
     for s in sales:
         by[s.method] += int(s.total_cents)
     return {"date": when, "count": len(sales), "total_cents": sum(by.values()), "by_method_cents": by,
-            "sales": [{"id": s.id, "method": s.method, "total_cents": int(s.total_cents), "customer_id": s.customer_id,
+            "sales": [{"id": s.id, "by": names.get(s.created_by), "method": s.method, "total_cents": int(s.total_cents), "customer_id": s.customer_id,
                        "time": s.created_at.strftime("%H:%M") if s.created_at else None,
                        "lines": [{"name": ln.name, "qty_milli": int(ln.qty_milli),
                                   "unit_price_cents": int(ln.unit_price_cents), "total_cents": int(ln.total_cents)}

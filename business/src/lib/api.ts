@@ -74,7 +74,7 @@ export type Today = {
 };
 export type Staff = {
   id: number; name: string; phone: string | null; pay: number; pay_period: "monthly" | "weekly" | "daily";
-  pay_day: number | null; active: boolean; advances_owed: number; last_paid: string | null;
+  pay_day: number | null; active: boolean; advances_owed: number; last_paid: string | null; login_phone: string | null;
 };
 export type PayRecord = {
   id: number; staff_id: number; date: string; kind: "salary" | "advance"; amount: number;
@@ -103,7 +103,7 @@ export type PosItem = {
   stock_milli: number | null; sold_per_day_milli: number; times_sold: number; days_left: number | null; low: boolean; ask_count: boolean;
 };
 export type PosSale = {
-  id: number; method: "mpesa" | "cash" | "credit" | "bank"; total_cents: number; customer_id: number | null; time: string | null;
+  id: number; by: string | null; method: "mpesa" | "cash" | "credit" | "bank"; total_cents: number; customer_id: number | null; time: string | null;
   lines: { name: string; qty_milli: number; unit_price_cents: number; total_cents: number }[];
 };
 export type PosDay = {

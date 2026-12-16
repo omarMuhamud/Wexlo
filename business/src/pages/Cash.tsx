@@ -34,7 +34,7 @@ function Result({ d }: { d: CashDay }) {
 export default function Cash() {
   const { biz, touched, version } = useBusiness();
   const accounts = useApi<BizAccount[]>(biz ? `/business/${biz.id}/accounts` : null);
-  const hist = useApi<CashHistory>(biz ? `/business/${biz.id}/cashups?v=${version}` : null);
+  const hist = useApi<CashHistory>(biz && biz.role === "owner" ? `/business/${biz.id}/cashups?v=${version}` : null);
   const [day, setDay] = useState(today());
   const [sales, setSales] = useState("");
   const posDay = useApi<PosDay>(biz && biz.sales_mode !== "close" ? `/business/${biz.id}/sales?day=${day}&v=${version}` : null);

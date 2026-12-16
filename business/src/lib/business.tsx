@@ -32,7 +32,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
   const biz = list?.find((b) => b.id === selected) ?? list?.[0] ?? null;
 
   useEffect(() => {
-    if (!biz) return;
+    if (!biz || biz.role !== "owner") return;
     api<BizEntry[]>(`/business/${biz.id}/entries?needs_review=true&limit=500`)
       .then((e) => setToSort(e.length))
       .catch(() => setToSort(0));

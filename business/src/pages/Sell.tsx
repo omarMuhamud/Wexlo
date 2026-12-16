@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
 import { sendSale, usePendingSales } from "../lib/offline";
-import { api, type DebtorsBook, type PosDay, type PosItem, type SalesMode } from "../lib/api";
+import { api, type PosDay, type PosItem, type SalesMode } from "../lib/api";
 import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
 
@@ -58,7 +58,7 @@ function QuickSale({ bizId, items, onSold }: { bizId: number; items: PosItem[]; 
   const [creditOpen, setCreditOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const debtors = useApi<DebtorsBook>(creditOpen ? `/business/${bizId}/debtors` : null);
+  const debtors = useApi<{ id: number; name: string }[]>(creditOpen ? `/business/${bizId}/customers` : null);
 
   const top = items.filter((i) => i.price_cents).slice(0, 12);
   const matches = q.trim() ? items.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : [];
@@ -181,8 +181,9 @@ function QuickSale({ bizId, items, onSold }: { bizId: number; items: PosItem[]; 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <select aria-label="Customer" value={customer} onChange={(e) => setCustomer(Number(e.target.value) || "")} className={input}>
                 <option value="">Who is buying on credit?</option>
-                {(debtors.data?.customers ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {(debtors.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
+              {/* staff can't open Owed; the owner adds customers there */}
               <Link to="/debtors" className="text-xs text-lime">Add a customer</Link>
               <button onClick={() => setCreditOpen(false)} aria-label="Cancel credit" className="p-1 text-muted"><X className="h-4 w-4" /></button>
             </div>
@@ -339,7 +340,7 @@ export default function Sell() {
   const [asked, setAsked] = useState<number[]>([]);
   const skipped = useMemo<number[]>(() => JSON.parse(localStorage.getItem(SKIP_KEY) || "[]"), [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!biz) return null;
-  const mode = biz.sales_mode ?? "close";
+  const mode = biz.role === "owner" ? biz.sales_mode ?? "close" : biz.sales_mode === "stock" ? "stock" : "quick";
   const changed = () => { touched(); };
   const ask = mode === "stock" ? (items.data ?? []).find((i) => i.ask_count && !skipped.includes(i.id) && !asked.includes(i.id)) : undefined;
   const d = day.data;
@@ -353,7 +354,7 @@ export default function Sell() {
   return (
     <div className="space-y-5">
       <PageHeader eyebrow={biz.name} title="Sell" />
-      <ModeSwitch bizId={biz.id} mode={mode} onChanged={reload} />
+      {biz.role === "owner" && <ModeSwitch bizId={biz.id} mode={mode} onChanged={reload} />}
       {pending > 0 && (
         <p className="rounded-xl border border-gold/30 px-3 py-2 text-sm text-gold">
           {pending} {pending === 1 ? "sale is" : "sales are"} saved on this phone, waiting for the network. They send by themselves.
@@ -391,7 +392,7 @@ export default function Sell() {
               <li key={s.id} className="flex items-center gap-3 py-2">
                 <span className="hidden w-12 text-xs text-muted sm:inline">{s.time}</span>
                 <span className="min-w-0 flex-1 truncate">{s.lines.map((l) => `${qtyText(l.qty_milli)} ${l.name}`).join(", ")}</span>
-                <span className="hidden text-xs text-muted sm:inline">{PAY.find((p) => p.id === s.method)?.label}</span>
+                <span className="hidden text-xs text-muted sm:inline">{PAY.find((p) => p.id === s.method)?.label}{s.by && biz.role === "owner" ? ` · ${s.by}` : ""}</span>
                 <span className="w-24 text-right tabular-nums">{kesCents(s.total_cents)}</span>
                 <button aria-label="Remove sale" onClick={() => voidSale(s.id)} className="p-1 text-muted hover:text-coral"><Trash2 className="h-3.5 w-3.5" /></button>
               </li>

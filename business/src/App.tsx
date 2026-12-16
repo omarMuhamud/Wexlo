@@ -19,6 +19,14 @@ function Books() {
   if (error) return <ErrorNote message={error} onRetry={reload} />;
   if (!list) return <div className="glass h-32 animate-pulse" />;
   if (!biz) return <CreateBusiness />;
+  if (biz.role === "staff") {
+    return (
+      <Routes>
+        <Route path="/cash" element={<Cash />} />
+        <Route path="*" element={<Sell />} />
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route path="/" element={<Today />} />

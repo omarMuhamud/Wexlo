@@ -5,6 +5,7 @@ type AuthState = {
   user: Me | null;
   ready: boolean;
   login: (email: string, password: string) => Promise<void>;
+  staffLogin: (phone: string, pin: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -29,6 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const r = await api<{ user: Me }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
     setUser(r.user);
   }, []);
+  const staffLogin = useCallback(async (phone: string, pin: string) => {
+    const r = await api<{ user: Me }>("/auth/staff-login", { method: "POST", body: JSON.stringify({ phone, pin }) });
+    setUser(r.user);
+  }, []);
   const signup = useCallback(async (name: string, email: string, password: string) => {
     const r = await api<{ user: Me }>("/auth/signup", { method: "POST", body: JSON.stringify({ name, email, password }) });
     setUser(r.user);
@@ -38,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  return <AuthContext.Provider value={{ user, ready, login, signup, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, ready, login, staffLogin, signup, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

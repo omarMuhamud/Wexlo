@@ -4,6 +4,7 @@ import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 function friendly(message: string): string {
+  if (message.startsWith("401") && message.includes("PIN")) return "That phone number and PIN don't match. Ask the owner to check your login.";
   if (message.startsWith("401")) return "That email and password don't match.";
   if (message.startsWith("409")) return "There's already an account with that email. Try signing in.";
   if (message.startsWith("429")) return "Too many attempts. Wait a few minutes and try again.";
@@ -14,8 +15,10 @@ function friendly(message: string): string {
 }
 
 export default function AuthScreen() {
-  const { login, signup } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const { login, signup, staffLogin } = useAuth();
+  const [mode, setMode] = useState<"signin" | "signup" | "staff">("signin");
+  const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,6 +32,7 @@ export default function AuthScreen() {
     setError(null);
     try {
       if (mode === "signin") await login(email.trim(), password);
+      else if (mode === "staff") await staffLogin(phone.trim(), pin.trim());
       else await signup(name.trim(), email.trim(), password);
     } catch (err) {
       setError(friendly(err instanceof ApiError ? `${err.status} ${err.message}` : String((err as Error).message)));
@@ -55,9 +59,9 @@ export default function AuthScreen() {
             <span className="font-display text-2xl font-bold tracking-tight">Wexlo <span className="text-lime">Business</span></span>
           </div>
           <h1 className="mt-10 font-display text-4xl font-bold leading-tight tracking-tight">
-            {mode === "signin" ? <>Karibu tena.<br /><span className="text-lime">Let's see how the shop did.</span></> : <>Stop flying blind.<br /><span className="text-lime">Know what your business makes.</span></>}
+            {mode === "staff" ? <>Karibu kazini.<br /><span className="text-lime">Sign in to the till.</span></> : mode === "signin" ? <>Karibu tena.<br /><span className="text-lime">Let's see how the shop did.</span></> : <>Stop flying blind.<br /><span className="text-lime">Know what your business makes.</span></>}
           </h1>
-          <p className="mt-3 text-muted">{mode === "signin" ? "Sign in to your business books." : "Upload one M-Pesa statement and see your real profit, leaks and tax position in minutes."}</p>
+          <p className="mt-3 text-muted">{mode === "staff" ? "Use the phone number and PIN the owner gave you." : mode === "signin" ? "Sign in to your business books." : "Upload one M-Pesa statement and see your real profit, leaks and tax position in minutes."}</p>
 
           <form onSubmit={submit} className="glass mt-8 space-y-4" noValidate>
             {mode === "signup" && (
@@ -65,6 +69,18 @@ export default function AuthScreen() {
                 <input className={`${input} mt-1.5`} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required placeholder="Omar" />
               </label>
             )}
+            {mode === "staff" ? (
+              <>
+                <label className="block text-sm text-muted">Phone number
+                  <input className={`${input} mt-1.5`} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
+                    autoComplete="tel" required placeholder="0712 345 678" autoFocus />
+                </label>
+                <label className="block text-sm text-muted">PIN
+                  <input className={`${input} mt-1.5 tracking-[0.4em]`} type="password" inputMode="numeric" pattern="[0-9]*" maxLength={8}
+                    value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} autoComplete="current-password" required />
+                </label>
+              </>
+            ) : <>
             <label className="block text-sm text-muted">Email
               <input className={`${input} mt-1.5`} type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email" required placeholder="you@example.com" autoFocus />
@@ -80,17 +96,25 @@ export default function AuthScreen() {
                 </button>
               </span>
             </label>
+            </>}
             {error && <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral">{error}</p>}
             <button type="submit" disabled={busy}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-lime py-3 font-semibold text-midnight shadow-[0_0_30px_rgb(198_241_53/0.3)] transition-transform hover:scale-[1.01] disabled:opacity-60">
-              {busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"} {!busy && <ArrowRight className="h-4 w-4" />}
+              {busy ? "One moment…" : mode === "signup" ? "Create account" : "Sign in"} {!busy && <ArrowRight className="h-4 w-4" />}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-muted">
-            {mode === "signin" ? "New to Wexlo?" : "Already have an account?"}{" "}
-            <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); }} className="font-medium text-ink underline-offset-4 hover:underline">
-              {mode === "signin" ? "Create an account" : "Sign in"}
+          {mode !== "staff" && (
+            <p className="mt-6 text-center text-sm text-muted">
+              {mode === "signin" ? "New to Wexlo?" : "Already have an account?"}{" "}
+              <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); }} className="font-medium text-ink underline-offset-4 hover:underline">
+                {mode === "signin" ? "Create an account" : "Sign in"}
+              </button>
+            </p>
+          )}
+          <p className="mt-3 text-center text-sm text-muted">
+            <button onClick={() => { setMode(mode === "staff" ? "signin" : "staff"); setError(null); }} className="font-medium text-lime underline-offset-4 hover:underline">
+              {mode === "staff" ? "I'm the owner" : "I work at a shop: staff sign in"}
             </button>
           </p>
           <p className="mt-8 flex items-center justify-center gap-1.5 text-xs text-muted/70">

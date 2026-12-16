@@ -80,6 +80,12 @@ def membership(db: Session, user: models.User, business_id: int) -> tuple[models
     return biz, m
 
 
+def member(db: Session, user: models.User, business_id: int) -> tuple[models.Business, bool]:
+    """Owner or staff: (business, is_owner). Staff can sell, receive stock and close the till."""
+    biz, m = membership(db, user, business_id)
+    return biz, m.role == "owner"
+
+
 def owner_only(db: Session, user: models.User, business_id: int) -> models.Business:
     biz, m = membership(db, user, business_id)
     if m.role != "owner":
@@ -133,8 +139,8 @@ def edit_business(business_id: int, body: BusinessPatch, db: Session = Depends(g
 
 @router.get("/{business_id}/accounts", response_model=list[AccountRead])
 def chart(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    membership(db, user, business_id)
-    bal = ledger.balances(db, business_id)
+    _, is_owner = member(db, user, business_id)
+    bal = ledger.balances(db, business_id) if is_owner else {}  # staff get the names (cash-up), not balances
     accts = sorted(ledger.accounts_by_code(db, business_id).values(), key=lambda a: a.code)
     return [AccountRead(code=a.code, name=a.name, type=a.type, balance=cents_to_dollars(bal.get(a.code, 0))) for a in accts]
 
@@ -163,7 +169,7 @@ async def upload_statement(
 
 @router.get("/{business_id}/imports", response_model=list[ImportRead])
 def list_imports(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    membership(db, user, business_id)
+    owner_only(db, user, business_id)
     rows = db.query(models.StatementImport).filter_by(business_id=business_id).order_by(models.StatementImport.id.desc()).all()
     return [ImportRead.model_validate(r, from_attributes=True) for r in rows]
 
@@ -186,7 +192,7 @@ def list_entries(
     db: Session = Depends(get_db),
     user: models.User = Depends(current_user),
 ):
-    membership(db, user, business_id)
+    owner_only(db, user, business_id)
     accts = ledger.accounts_by_code(db, business_id)
     by_id = {a.id: a for a in accts.values()}
     q = db.query(models.JournalEntry).filter_by(business_id=business_id)
@@ -263,6 +269,7 @@ class StaffRead(BaseModel):
     active: bool
     advances_owed: float
     last_paid: date | None
+    login_phone: str | None = None  # set when this person can sign in to Sell and Cash-up
 
 
 class PayIn(BaseModel):
@@ -288,11 +295,14 @@ class PayRead(BaseModel):
 
 
 def _staff_read(db: Session, s: models.Staff) -> StaffRead:
+    m = db.query(models.BusinessMember).filter_by(business_id=s.business_id, staff_id=s.id).first()
+    login = db.get(models.User, m.user_id).phone if m else None
     last = (db.query(func.max(models.PayRecord.date))
             .filter(models.PayRecord.staff_id == s.id, models.PayRecord.kind == "salary").scalar())
     return StaffRead(id=s.id, name=s.name, phone=s.phone, pay=cents_to_dollars(s.pay_cents), pay_period=s.pay_period,
                      pay_day=s.pay_day, active=s.active,
-                     advances_owed=cents_to_dollars(payroll.outstanding_advances(db, s.id)), last_paid=last)
+                     advances_owed=cents_to_dollars(payroll.outstanding_advances(db, s.id)), last_paid=last,
+                     login_phone=login)
 
 
 def _pay_read(r: models.PayRecord) -> PayRead:
@@ -385,12 +395,16 @@ class CashUpIn(BaseModel):
 @router.post("/{business_id}/cashups", status_code=201)
 def save_cash_up(business_id: int, body: CashUpIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """Save (or redo) one day's cash-up. Amounts in, cents out."""
-    biz = owner_only(db, user, business_id)
+    biz, is_owner = member(db, user, business_id)
     try:
-        return cash.save_cash_up(
+        result = cash.save_cash_up(
             db, user, biz, body.date, dollars_to_cents(body.cash_sales),
             [cash.CashExpense(dollars_to_cents(e.amount), e.account_code, e.note) for e in body.paid_out],
             dollars_to_cents(body.deposited_to_bank), dollars_to_cents(body.counted), body.note)
+        if not is_owner:  # the owner sees the check; staff just close the till
+            return {"date": result["date"], "counted_cents": result["counted_cents"], "saved": True,
+                    "math": ["Saved. The owner sees the till check."], "gap_cents": None, "level": "info"}
+        return result
     except ledger.LedgerError as e:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(e))
@@ -585,7 +599,7 @@ def _item_row(db: Session, business_id: int, item_id: int) -> dict:
 @router.get("/{business_id}/items")
 def items(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """The catalog, most-sold first, with stock and how many days it will last. Amounts in cents."""
-    owner_only(db, user, business_id)
+    member(db, user, business_id)
     return pos.catalog(db, business_id, date.today())
 
 
@@ -627,7 +641,7 @@ def edit_item(business_id: int, item_id: int, body: ItemPatch, db: Session = Dep
 def count_stock(business_id: int, item_id: int, body: CountIn, db: Session = Depends(get_db),
           user: models.User = Depends(current_user)):
     """A spot count. Wexlo corrects its stock figure by the difference."""
-    owner_only(db, user, business_id)
+    member(db, user, business_id)
     it = _own_item(db, business_id, item_id)
     try:
         pos.count_item(db, user, it, _milli(body.qty), body.date)
@@ -639,7 +653,7 @@ def count_stock(business_id: int, item_id: int, body: CountIn, db: Session = Dep
 
 @router.post("/{business_id}/sales", status_code=201)
 def ring_up(business_id: int, body: SaleIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    biz = owner_only(db, user, business_id)
+    biz, is_owner = member(db, user, business_id)
     customer = _own_customer(db, business_id, body.customer_id) if body.customer_id else None
     try:
         sale = pos.record_sale(db, user, biz, body.date, body.method, _pos_lines(body.lines), customer, body.note,
@@ -647,22 +661,27 @@ def ring_up(business_id: int, body: SaleIn, db: Session = Depends(get_db), user:
     except ledger.LedgerError as e:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(e))
-    return {"id": sale.id, "total_cents": int(sale.total_cents), "day": pos.day(db, business_id, body.date)}
+    return {"id": sale.id, "total_cents": int(sale.total_cents),
+            "day": pos.day(db, business_id, body.date, None if is_owner else user.id)}
 
 
 @router.get("/{business_id}/sales")
 def sales_day(business_id: int, day: date | None = None, db: Session = Depends(get_db),
               user: models.User = Depends(current_user)):
-    owner_only(db, user, business_id)
-    return pos.day(db, business_id, day or date.today())
+    _, is_owner = member(db, user, business_id)
+    if not is_owner:
+        day = date.today()  # staff see their own sales today
+    return pos.day(db, business_id, day or date.today(), None if is_owner else user.id)
 
 
 @router.delete("/{business_id}/sales/{sale_id}", status_code=204)
 def void(business_id: int, sale_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    owner_only(db, user, business_id)
+    _, is_owner = member(db, user, business_id)
     sale = db.get(models.Sale, sale_id)
     if not sale or sale.business_id != business_id:
         raise HTTPException(status_code=404, detail="Sale not found")
+    if not is_owner and (sale.created_by != user.id or sale.date != date.today()):
+        raise HTTPException(status_code=403, detail="Staff can only undo their own sales from today. Ask the owner.")
     try:
         pos.void_sale(db, sale)
     except ledger.LedgerError as e:
@@ -672,7 +691,7 @@ def void(business_id: int, sale_id: int, db: Session = Depends(get_db), user: mo
 @router.post("/{business_id}/restocks", status_code=201)
 def restock(business_id: int, body: RestockIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """Stock bought. Learns each item's cost per unit and starts tracking its stock."""
-    biz = owner_only(db, user, business_id)
+    biz, _ = member(db, user, business_id)
     try:
         moves = pos.record_restock(db, user, biz, body.date, body.method, _pos_lines(body.lines), body.supplier,
                                    body.statement_entry_id)
@@ -726,3 +745,61 @@ def daily_briefing(business_id: int, day: date | None = None, db: Session = Depe
     """The evening close and the morning to-do, each with a WhatsApp-ready message."""
     biz = owner_only(db, user, business_id)
     return briefing.briefing(db, biz, day or date.today())
+
+
+@router.get("/{business_id}/customers")
+def customer_names(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Customer names for a credit sale (no balances: staff can use this)."""
+    member(db, user, business_id)
+    rows = (db.query(models.Counterparty).filter_by(business_id=business_id, kind="customer")
+            .order_by(models.Counterparty.name).all())
+    return [{"id": c.id, "name": c.name} for c in rows]
+
+
+# ---------- staff logins (phone + PIN) ----------
+class StaffLoginSetup(BaseModel):
+    phone: str = Field(..., max_length=20)
+    pin: str = Field(..., pattern=r"^\d{6}$")
+
+
+@router.post("/{business_id}/staff/{staff_id}/login", response_model=StaffRead)
+def give_login(business_id: int, staff_id: int, body: StaffLoginSetup, db: Session = Depends(get_db),
+               user: models.User = Depends(current_user)):
+    """Create or reset a staff member's login. They sign in with their phone number and this PIN."""
+    from app.routers.auth import STAFF_DOMAIN
+    from app.security import hash_password
+
+    owner_only(db, user, business_id)
+    s = _own_staff(db, business_id, staff_id)
+    phone = debtors.kenyan_phone(body.phone)
+    if not phone:
+        raise HTTPException(status_code=422, detail="Use a Kenyan mobile number, like 0712 345 678.")
+    if len(set(body.pin)) == 1 or body.pin in ("123456", "654321", "012345"):
+        raise HTTPException(status_code=422, detail="Pick a PIN that's harder to guess.")
+    m = db.query(models.BusinessMember).filter_by(business_id=business_id, staff_id=s.id).first()
+    taken = db.query(models.User).filter_by(phone=phone).first()
+    if taken and (not m or taken.id != m.user_id):
+        raise HTTPException(status_code=409, detail="That phone number already has a Wexlo login.")
+    if m:
+        u = db.get(models.User, m.user_id)
+        u.phone, u.name, u.password_hash = phone, s.name, hash_password(body.pin)
+    else:
+        u = models.User(email=f"{phone}{STAFF_DOMAIN}", name=s.name, phone=phone, password_hash=hash_password(body.pin),
+                        currency="KES")
+        db.add(u)
+        db.flush()
+        db.add(models.BusinessMember(business_id=business_id, user_id=u.id, role="staff", staff_id=s.id))
+    s.phone = s.phone or body.phone
+    db.commit()
+    return _staff_read(db, s)
+
+
+@router.delete("/{business_id}/staff/{staff_id}/login", response_model=StaffRead)
+def remove_login(business_id: int, staff_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    s = _own_staff(db, business_id, staff_id)
+    m = db.query(models.BusinessMember).filter_by(business_id=business_id, staff_id=s.id).first()
+    if m:
+        db.delete(m)  # the login stays but opens nothing; giving a login again re-links it
+        db.commit()
+    return _staff_read(db, s)

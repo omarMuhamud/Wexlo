@@ -1,4 +1,4 @@
-import { HandCoins, Plus, UserRound, Wallet } from "lucide-react";
+import { HandCoins, KeyRound, Plus, UserRound, Wallet } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
@@ -129,8 +129,47 @@ function PayForm({ bizId, s, kind, onDone }: { bizId: number; s: StaffT; kind: "
   );
 }
 
+function LoginForm({ bizId, s, onDone }: { bizId: number; s: StaffT; onDone: () => void }) {
+  const [phone, setPhone] = useState(s.phone ?? "");
+  const [pin, setPin] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await api(`/business/${bizId}/staff/${s.id}/login`, { method: "POST", body: JSON.stringify({ phone, pin }) });
+      onDone();
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  }
+  async function remove() {
+    if (!window.confirm(`Stop ${s.name} signing in?`)) return;
+    await api(`/business/${bizId}/staff/${s.id}/login`, { method: "DELETE" }).catch(() => undefined);
+    onDone();
+  }
+  return (
+    <form onSubmit={submit} className="mt-4 grid gap-3 rounded-2xl border border-white/[0.06] bg-midnight/40 p-4 sm:grid-cols-2">
+      <label className="grid gap-1 text-xs text-muted">Their phone number
+        <input required inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} className={input} />
+      </label>
+      <label className="grid gap-1 text-xs text-muted">A 6-digit PIN for them
+        <input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} className={input} />
+      </label>
+      <p className="text-xs text-muted sm:col-span-2">
+        They sign in with "staff sign in". They only see Sell and Cash-up: no profit, debts or other staff. Every sale shows who made it.
+      </p>
+      {err && <p role="alert" className="text-sm text-coral sm:col-span-2">{err}</p>}
+      <div className="flex gap-2 sm:col-span-2">
+        <button className="rounded-full bg-lime px-5 py-2 text-sm font-semibold text-midnight">{s.login_phone ? "Change PIN" : "Give login"}</button>
+        {s.login_phone && <button type="button" onClick={remove} className="px-3 text-sm text-coral">Remove login</button>}
+      </div>
+    </form>
+  );
+}
+
 function StaffCard({ s, bizId, onChanged }: { s: StaffT; bizId: number; onChanged: () => void }) {
-  const [form, setForm] = useState<"salary" | "advance" | null>(null);
+  const [form, setForm] = useState<"salary" | "advance" | "login" | null>(null);
   const history = useApi<PayRecord[]>(`/business/${bizId}/staff/${s.id}/pay?n=${s.last_paid}-${s.advances_owed}`);
   return (
     <Glass>
@@ -155,8 +194,13 @@ function StaffCard({ s, bizId, onChanged }: { s: StaffT; bizId: number; onChange
           className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm hover:bg-white/[0.08]">
           <HandCoins className="h-4 w-4 text-gold" /> Give advance
         </button>
+        <button onClick={() => setForm(form === "login" ? null : "login")}
+          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm hover:bg-white/[0.08]">
+          <KeyRound className="h-4 w-4 text-muted" /> {s.login_phone ? "Login: on" : "Give login"}
+        </button>
       </div>
-      {form && <PayForm key={form} bizId={bizId} s={s} kind={form} onDone={() => { setForm(null); onChanged(); }} />}
+      {form === "login" && <LoginForm bizId={bizId} s={s} onDone={() => { setForm(null); onChanged(); }} />}
+      {(form === "salary" || form === "advance") && <PayForm key={form} bizId={bizId} s={s} kind={form} onDone={() => { setForm(null); onChanged(); }} />}
       {history.data && history.data.length > 0 && (
         <ul className="mt-4 divide-y divide-white/[0.06] text-sm">
           {history.data.slice(0, 5).map((r) => (

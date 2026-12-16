@@ -5,7 +5,13 @@ import { useAuth } from "../lib/auth";
 import { useBusiness } from "../lib/business";
 
 function useNav() {
-  const { toSort } = useBusiness();
+  const { toSort, biz } = useBusiness();
+  if (biz?.role === "staff") {
+    return [
+      { to: "/", label: "Sell", icon: ShoppingBasket },
+      { to: "/cash", label: "Cash-up", short: "Cash", icon: Banknote },
+    ];
+  }
   return [
     { to: "/", label: "Today", icon: Sun },
     { to: "/sell", label: "Sell", icon: ShoppingBasket },
