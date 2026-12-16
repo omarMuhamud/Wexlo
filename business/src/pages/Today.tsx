@@ -1,9 +1,9 @@
-import { Calculator, ChevronDown, HandCoins, PackageCheck, Wallet } from "lucide-react";
+import { Calculator, ChevronDown, Copy, HandCoins, MessageCircle, Moon, PackageCheck, Sun, Wallet } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
-import type { ForecastDay, Today as TodayData } from "../lib/api";
+import type { Briefing, ForecastDay, Today as TodayData } from "../lib/api";
 import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
 
@@ -54,11 +54,52 @@ function ForecastChart({ days, start, buffer }: { days: ForecastDay[]; start: nu
   );
 }
 
+function BriefingCard({ bizId, version }: { bizId: number; version: number }) {
+  const b = useApi<Briefing>(`/business/${bizId}/briefing?v=${version}`);
+  const [part, setPart] = useState<"morning" | "evening">(new Date().getHours() < 15 ? "morning" : "evening");
+  const [copied, setCopied] = useState(false);
+  if (!b.data) return null;
+  const p = b.data[part];
+  return (
+    <Glass className="border-lime/20">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-semibold">{p.title}</h2>
+        <div className="flex rounded-full border border-white/10 p-0.5 text-xs" role="tablist">
+          {([["morning", "Morning", Sun], ["evening", "Closing", Moon]] as const).map(([k, label, Icon]) => (
+            <button key={k} role="tab" aria-selected={part === k} onClick={() => setPart(k)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 ${part === k ? "bg-white/10 text-ink" : "text-muted"}`}>
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {p.points.map((pt, i) => (
+          <li key={i} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-[15px]">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden />
+            <span className="min-w-0 flex-1">{pt.text}</span>
+            {pt.link && (
+              <a href={pt.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-lime">
+                <MessageCircle className="h-3.5 w-3.5" /> Remind on WhatsApp
+              </a>
+            )}
+            {!pt.link && pt.to && pt.to !== "/" && <Link to={pt.to} className="text-xs text-lime">Open</Link>}
+          </li>
+        ))}
+      </ul>
+      <button onClick={() => navigator.clipboard.writeText(p.message).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}
+        className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs hover:bg-white/[0.08]">
+        <Copy className="h-3.5 w-3.5 text-muted" /> {copied ? "Copied" : "Copy as a message"}
+      </button>
+    </Glass>
+  );
+}
+
 export default function Today() {
   const { biz, version } = useBusiness();
   const t = useApi<TodayData>(biz ? `/business/${biz.id}/today?v=${version}` : null);
   if (!biz) return null;
-  const header = <PageHeader eyebrow="Today" title={biz.name} />;
+  const header = <><PageHeader eyebrow="Today" title={biz.name} /><div className="mb-5"><BriefingCard bizId={biz.id} version={version} /></div></>;
   if (t.error) return <>{header}<ErrorNote message={t.error} onRetry={t.reload} /></>;
   if (!t.data) return <>{header}<Glass><div className="h-32 animate-pulse rounded-xl bg-white/[0.04]" /></Glass></>;
   const d = t.data;
@@ -67,8 +108,8 @@ export default function Today() {
       <>
         {header}
         <Glass className="max-w-xl">
-          <p className="text-muted">{d.message}</p>
-          <Link to="/upload" className="mt-4 inline-block rounded-full bg-lime px-5 py-2.5 font-semibold text-midnight">Upload a statement</Link>
+          <p className="text-muted">The cash forecast and safe-to-take need M-Pesa history. {d.message}</p>
+          <Link to="/upload" className="mt-4 inline-block rounded-full bg-white/10 px-5 py-2.5 font-semibold text-ink">Upload a statement</Link>
         </Glass>
       </>
     );

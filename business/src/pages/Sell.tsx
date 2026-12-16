@@ -3,6 +3,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Glass } from "../components/Glass";
 import { ErrorNote, PageHeader } from "../components/PageHeader";
+import { sendSale, usePendingSales } from "../lib/offline";
 import { api, type DebtorsBook, type PosDay, type PosItem, type SalesMode } from "../lib/api";
 import { kesCents, useBusiness } from "../lib/business";
 import { useApi } from "../lib/useApi";
@@ -49,6 +50,7 @@ function ModeSwitch({ bizId, mode, onChanged }: { bizId: number; mode: SalesMode
 }
 
 function QuickSale({ bizId, items, onSold }: { bizId: number; items: PosItem[]; onSold: (soldIds: number[]) => void }) {
+  const [savedNote, setSavedNote] = useState(false);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [q, setQ] = useState("");
   const [newPrice, setNewPrice] = useState("");
@@ -90,13 +92,11 @@ function QuickSale({ bizId, items, onSold }: { bizId: number; items: PosItem[]; 
     setBusy(true);
     setErr(null);
     try {
-      await api(`/business/${bizId}/sales`, {
-        method: "POST",
-        body: JSON.stringify({
-          date: today(), method, customer_id: method === "credit" ? customer : null,
-          lines: cart.map((l) => ({ item_id: l.item_id, name: l.item_id ? null : l.name, qty: l.qty, price: l.price })),
-        }),
+      const how = await sendSale(bizId, {
+        date: today(), method, customer_id: method === "credit" ? customer : null,
+        lines: cart.map((l) => ({ item_id: l.item_id, name: l.item_id ? null : l.name, qty: l.qty, price: l.price })),
       });
+      setSavedNote(how === "saved");
       const ids = cart.map((l) => l.item_id).filter((x): x is number => x !== null);
       setCart([]);
       setCustomer("");
@@ -144,6 +144,11 @@ function QuickSale({ bizId, items, onSold }: { bizId: number; items: PosItem[]; 
             </button>
           ))}
         </div>
+      )}
+      {savedNote && (
+        <p className="mt-3 rounded-xl border border-gold/30 px-3 py-2 text-sm text-gold">
+          No network: the sale is saved on this phone and will be sent when you're back online.
+        </p>
       )}
       {!q.trim() && top.length === 0 && (
         <p className="mt-3 text-sm text-muted">Type what you sold above. Your most-sold items will show up here as buttons.</p>
@@ -328,6 +333,7 @@ function StockList({ items, bizId, onChanged }: { items: PosItem[]; bizId: numbe
 
 export default function Sell() {
   const { biz, reload, touched, version } = useBusiness();
+  const pending = usePendingSales(touched);
   const items = useApi<PosItem[]>(biz ? `/business/${biz.id}/items?v=${version}` : null);
   const day = useApi<PosDay>(biz ? `/business/${biz.id}/sales?v=${version}` : null);
   const [asked, setAsked] = useState<number[]>([]);
@@ -348,6 +354,11 @@ export default function Sell() {
     <div className="space-y-5">
       <PageHeader eyebrow={biz.name} title="Sell" />
       <ModeSwitch bizId={biz.id} mode={mode} onChanged={reload} />
+      {pending > 0 && (
+        <p className="rounded-xl border border-gold/30 px-3 py-2 text-sm text-gold">
+          {pending} {pending === 1 ? "sale is" : "sales are"} saved on this phone, waiting for the network. They send by themselves.
+        </p>
+      )}
       {items.error && <ErrorNote message={items.error} onRetry={items.reload} />}
 
       {mode === "close" ? (

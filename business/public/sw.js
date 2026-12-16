@@ -1,0 +1,32 @@
+// Wexlo Business service worker: keeps the app opening without a network.
+// The API is never cached; sales made offline wait in the page's own queue.
+const CACHE = "wexlo-biz-v1";
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"])));
+  self.skipWaiting();
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  if (e.request.mode === "navigate") {
+    // pages: network first, the cached shell when offline
+    e.respondWith(fetch(e.request).then((r) => {
+      const copy = r.clone();
+      caches.open(CACHE).then((c) => c.put("/", copy));
+      return r;
+    }).catch(() => caches.match("/")));
+    return;
+  }
+  if (url.pathname.startsWith("/assets/")) {
+    // built files have hashed names: cache first
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
+      const copy = r.clone();
+      caches.open(CACHE).then((c) => c.put(e.request, copy));
+      return r;
+    })));
+  }
+});

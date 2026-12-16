@@ -66,7 +66,12 @@ def _line_total(qty_milli: int, unit_price_cents: int) -> int:
 
 def record_sale(db: Session, user: models.User, business: models.Business, when: date, method: str,
                 lines: list[LineIn], customer: models.Counterparty | None = None,
-                note: str | None = None) -> models.Sale:
+                note: str | None = None, client_ref: str | None = None) -> models.Sale:
+    if client_ref:  # a phone re-sending a sale it saved offline: never ring it up twice
+        e = db.query(models.JournalEntry).filter_by(business_id=business.id, source_ref=f"pos:{client_ref}").first()
+        sale = db.query(models.Sale).filter_by(entry_id=e.id).first() if e else None
+        if sale:
+            return sale
     if method not in PAID_TO:
         raise LedgerError("Paid by M-Pesa, cash, bank or on credit.")
     if method == "credit" and customer is None:
@@ -99,7 +104,7 @@ def record_sale(db: Session, user: models.User, business: models.Business, when:
     entry = post_entry(db, business.id, when, [Line(a[PAID_TO[method]].id, debit_cents=total),
                                                Line(a[SALES].id, credit_cents=total)],
                        memo=f"Sale: {what}" + (f" (credit to {customer.name})" if customer else ""),
-                       source="pos", created_by=user.id)
+                       source="pos", source_ref=f"pos:{client_ref}" if client_ref else None, created_by=user.id)
     if customer:
         entry.counterparty_id = customer.id
     db.add(sale)

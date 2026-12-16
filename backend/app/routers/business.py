@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import cash, debtors, forecast, insights, ledger, payroll, pos
+from app.business import briefing, cash, debtors, forecast, insights, ledger, payroll, pos
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars, dollars_to_cents
@@ -526,6 +526,7 @@ class SaleIn(BaseModel):
     customer_id: int | None = None
     lines: list[PosLine] = Field(..., min_length=1, max_length=100)
     note: str | None = Field(None, max_length=120)
+    client_ref: str | None = Field(None, pattern=r"^[A-Za-z0-9-]{8,64}$")  # set by a phone that saved it offline
 
 
 class RestockIn(BaseModel):
@@ -641,7 +642,8 @@ def ring_up(business_id: int, body: SaleIn, db: Session = Depends(get_db), user:
     biz = owner_only(db, user, business_id)
     customer = _own_customer(db, business_id, body.customer_id) if body.customer_id else None
     try:
-        sale = pos.record_sale(db, user, biz, body.date, body.method, _pos_lines(body.lines), customer, body.note)
+        sale = pos.record_sale(db, user, biz, body.date, body.method, _pos_lines(body.lines), customer, body.note,
+                               body.client_ref)
     except ledger.LedgerError as e:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(e))
@@ -716,3 +718,11 @@ def unlinked_payments_out(business_id: int, db: Session = Depends(get_db), user:
     """Recent M-Pesa money-out still waiting to be sorted (to link a supplier payment or a delivery)."""
     owner_only(db, user, business_id)
     return debtors.payments_out(db, business_id)
+
+
+@router.get("/{business_id}/briefing")
+def daily_briefing(business_id: int, day: date | None = None, db: Session = Depends(get_db),
+                   user: models.User = Depends(current_user)):
+    """The evening close and the morning to-do, each with a WhatsApp-ready message."""
+    biz = owner_only(db, user, business_id)
+    return briefing.briefing(db, biz, day or date.today())

@@ -159,7 +159,7 @@ def import_statement(db: Session, user: models.User, business: models.Business, 
     # M-Pesa sales already rung up on the POS, not yet matched to a statement line
     pos_open = (db.query(models.JournalEntry)
                 .filter(models.JournalEntry.business_id == business.id, models.JournalEntry.source == "pos",
-                        models.JournalEntry.source_ref.is_(None))
+                        models.JournalEntry.import_id.is_(None))
                 .order_by(models.JournalEntry.date, models.JournalEntry.id).all())
     for t in st.transactions:
         ref = f"mpesa:{t.source_ref}"

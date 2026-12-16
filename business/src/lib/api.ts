@@ -114,3 +114,7 @@ export type SupplierOwed = {
   id: number; name: string; phone: string | null; owed_cents: number; oldest_unpaid: string | null; days_outstanding: number; last_paid: string | null;
 };
 export type CreditorsBook = { suppliers: SupplierOwed[]; total_cents: number; summary: string };
+
+export type BriefPoint = { kind: string; text: string; cents: number | null; link: string | null; to: string | null };
+export type BriefPart = { title: string; points: BriefPoint[]; message: string };
+export type Briefing = { date: string; evening: BriefPart; morning: BriefPart };

@@ -114,3 +114,12 @@ def test_unpaid_delivery_goes_to_what_you_owe(client, biz, db_session):
     assert r.status_code == 201 and r.json()["total_cents"] == 250_000
     bal = ledger.balances(db_session, biz)
     assert bal["2000"] == 250_000 and bal["5000"] == 650_000 and bal["1010"] == -400_000
+
+
+def test_offline_sale_sent_twice_is_rung_up_once(client, biz, db_session):
+    body = {"date": TODAY, "method": "cash", "lines": [{"name": "Cement", "qty": 1, "price": 800}],
+            "client_ref": "c0ffee00-1234-4abc-9def-000000000001"}
+    a = client.post(f"/api/business/{biz}/sales", json=body).json()
+    b = client.post(f"/api/business/{biz}/sales", json=body).json()
+    assert a["id"] == b["id"] and b["day"]["count"] == 1
+    assert ledger.balances(db_session, biz)["4000"] == 80_000
