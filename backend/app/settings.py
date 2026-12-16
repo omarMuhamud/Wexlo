@@ -20,6 +20,10 @@ FRONTEND_DIST = os.getenv("FRONTEND_DIST", "")
 # Wexlo Business is its own app (business/dist) on its own address, served by the same API.
 BUSINESS_DIST = os.getenv("BUSINESS_DIST", "")
 BUSINESS_HOSTS = {h.strip().lower() for h in os.getenv("BUSINESS_HOSTS", "").split(",") if h.strip()}
+PERSONAL_HOSTS = {h.strip().lower() for h in os.getenv("PERSONAL_HOSTS", "").split(",") if h.strip()}
+# Which app any other host name gets. "business" lets pilot shops use the host's own
+# address (e.g. wexlo.onrender.com) before Wexlo has a domain of its own.
+DEFAULT_APP = "business" if os.getenv("DEFAULT_APP", "personal").strip().lower() == "business" else "personal"
 
 # Plaid Link and Google Fonts are the only third parties the page loads.
 CSP = "; ".join([

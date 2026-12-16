@@ -85,12 +85,21 @@ if personal_dist or business_dist:
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str, request: Request):
-        """Personal app by default; Wexlo Business on its own host names (BUSINESS_HOSTS)."""
+        """Wexlo Business on BUSINESS_HOSTS, the personal app on PERSONAL_HOSTS, DEFAULT_APP elsewhere."""
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
         host = (request.headers.get("host") or "").split(":")[0].lower()
-        dist = business_dist if host in settings.BUSINESS_HOSTS and business_dist else personal_dist or business_dist
+        if host in settings.BUSINESS_HOSTS:
+            want_business = True
+        elif host in settings.PERSONAL_HOSTS:
+            want_business = False
+        else:
+            want_business = settings.DEFAULT_APP == "business"
+        dist = (business_dist or personal_dist) if want_business else (personal_dist or business_dist)
         file = (dist / path).resolve()
         if path and file.is_file() and file.is_relative_to(dist):
-            return FileResponse(file)  # built assets, manifest, icons
-        return FileResponse(dist / "index.html")  # client-side routes
+            # hashed assets never change; the service worker must always be fresh
+            fresh = file.name in ("sw.js", "manifest.webmanifest")
+            return FileResponse(file, headers={"Cache-Control": "no-cache"} if fresh else
+                                {"Cache-Control": "public, max-age=31536000, immutable"} if "assets" in file.parts else None)
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})  # client-side routes

@@ -77,3 +77,29 @@ def test_business_app_served_on_its_own_host(tmp_path, monkeypatch):
         monkeypatch.undo()
         importlib.reload(settings)
         importlib.reload(main)
+
+
+def test_default_app_business_for_pilot_host(tmp_path, monkeypatch):
+    personal, biz = tmp_path / "personal", tmp_path / "business"
+    for d, title in ((personal, "Wexlo"), (biz, "Wexlo Business")):
+        (d / "assets").mkdir(parents=True)
+        (d / "index.html").write_text(f"<!doctype html><title>{title}</title>")
+        (d / "sw.js").write_text("// sw")
+    monkeypatch.setenv("FRONTEND_DIST", str(personal))
+    monkeypatch.setenv("BUSINESS_DIST", str(biz))
+    monkeypatch.setenv("DEFAULT_APP", "business")
+    monkeypatch.setenv("PERSONAL_HOSTS", "app.wexlo.test")
+    from app import main, settings
+    importlib.reload(settings)
+    m = importlib.reload(main)
+    from fastapi.testclient import TestClient
+    try:
+        with TestClient(m.app) as c:
+            r = c.get("/sell", headers={"host": "wexlo.onrender.com"})
+            assert "Wexlo Business" in r.text and r.headers["cache-control"] == "no-cache"
+            assert "<title>Wexlo</title>" in c.get("/", headers={"host": "app.wexlo.test"}).text
+            assert c.get("/sw.js", headers={"host": "wexlo.onrender.com"}).headers["cache-control"] == "no-cache"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(settings)
+        importlib.reload(main)
