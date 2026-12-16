@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.business import cash, debtors, forecast, insights, ledger, payroll
+from app.business import cash, debtors, forecast, insights, ledger, payroll, pos
 from app.database import get_db
 from app.imports.mpesa import MAX_BYTES, StatementError, parse_statement
 from app.money import cents_to_dollars, dollars_to_cents
@@ -33,6 +33,7 @@ class BusinessRead(BaseModel):
     kra_pin: str | None
     currency: str
     role: str
+    sales_mode: str = "close"
 
 
 class AccountRead(BaseModel):
@@ -95,7 +96,8 @@ def create_business(body: BusinessIn, db: Session = Depends(get_db), user: model
     db.add(models.BusinessMember(business_id=biz.id, user_id=user.id, role="owner"))
     ledger.seed_chart(db, biz)
     db.commit()
-    return BusinessRead(id=biz.id, name=biz.name, kra_pin=biz.kra_pin, currency=biz.currency, role="owner")
+    return BusinessRead(id=biz.id, name=biz.name, kra_pin=biz.kra_pin, currency=biz.currency, role="owner",
+                        sales_mode=biz.sales_mode or "close")
 
 
 @router.get("", response_model=list[BusinessRead])
@@ -107,7 +109,26 @@ def my_businesses(db: Session = Depends(get_db), user: models.User = Depends(cur
         .order_by(models.Business.id)
         .all()
     )
-    return [BusinessRead(id=b.id, name=b.name, kra_pin=b.kra_pin, currency=b.currency, role=role) for b, role in rows]
+    return [BusinessRead(id=b.id, name=b.name, kra_pin=b.kra_pin, currency=b.currency, role=role,
+                         sales_mode=b.sales_mode or "close") for b, role in rows]
+
+
+class BusinessPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    sales_mode: str | None = Field(None, pattern=r"^(close|quick|stock)$")
+
+
+@router.patch("/{business_id}", response_model=BusinessRead)
+def edit_business(business_id: int, body: BusinessPatch, db: Session = Depends(get_db),
+                  user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    if body.name:
+        biz.name = body.name.strip()
+    if body.sales_mode:
+        biz.sales_mode = body.sales_mode
+    db.commit()
+    return BusinessRead(id=biz.id, name=biz.name, kra_pin=biz.kra_pin, currency=biz.currency, role="owner",
+                        sales_mode=biz.sales_mode)
 
 
 @router.get("/{business_id}/accounts", response_model=list[AccountRead])
@@ -488,3 +509,173 @@ def unlinked_receipts(business_id: int, db: Session = Depends(get_db), user: mod
     """Recent M-Pesa money-in not linked to a customer yet (to record a debt paid by M-Pesa)."""
     owner_only(db, user, business_id)
     return debtors.receipts(db, business_id)
+
+
+# ---------- POS: items, sales, restocks, stock counts ----------
+class PosLine(BaseModel):
+    item_id: int | None = None
+    name: str | None = Field(None, max_length=80)
+    qty: float = Field(1, gt=0, le=1_000_000)
+    price: float | None = Field(None, gt=0, le=100_000_000)  # sales: per unit; omit to use the learned price
+    total: float | None = Field(None, gt=0, le=1_000_000_000)  # restocks: what the line cost
+
+
+class SaleIn(BaseModel):
+    date: date
+    method: str = Field(..., pattern=r"^(mpesa|cash|bank|credit)$")
+    customer_id: int | None = None
+    lines: list[PosLine] = Field(..., min_length=1, max_length=100)
+    note: str | None = Field(None, max_length=120)
+
+
+class RestockIn(BaseModel):
+    date: date
+    method: str = Field(..., pattern=r"^(mpesa|cash|bank|unpaid|statement)$")
+    supplier: str | None = Field(None, max_length=80)
+    statement_entry_id: int | None = None
+    lines: list[PosLine] = Field(..., min_length=1, max_length=200)
+
+
+class ItemIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    unit: str = Field("piece", max_length=20)
+    price: float | None = Field(None, gt=0, le=100_000_000)
+    pack_name: str | None = Field(None, max_length=20)
+    pack_size: int | None = Field(None, gt=0, le=100_000)
+    pack_price: float | None = Field(None, gt=0, le=1_000_000_000)
+
+
+class ItemPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    unit: str | None = Field(None, max_length=20)
+    price: float | None = Field(None, gt=0, le=100_000_000)
+    pack_name: str | None = Field(None, max_length=20)
+    pack_size: int | None = Field(None, gt=0, le=100_000)
+    pack_price: float | None = Field(None, gt=0, le=1_000_000_000)
+    active: bool | None = None
+
+
+class CountIn(BaseModel):
+    qty: float = Field(..., ge=0, le=100_000_000)
+    date: date
+
+
+def _milli(qty: float) -> int:
+    return int(round(qty * 1000))
+
+
+def _pos_lines(lines: list[PosLine]) -> list[pos.LineIn]:
+    return [pos.LineIn(qty_milli=_milli(ln.qty), item_id=ln.item_id, name=ln.name,
+                       unit_price_cents=dollars_to_cents(ln.price) if ln.price is not None else None,
+                       total_cents=dollars_to_cents(ln.total) if ln.total is not None else None) for ln in lines]
+
+
+def _own_item(db: Session, business_id: int, item_id: int) -> models.Item:
+    it = db.get(models.Item, item_id)
+    if not it or it.business_id != business_id:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return it
+
+
+def _item_row(db: Session, business_id: int, item_id: int) -> dict:
+    return next(r for r in pos.catalog(db, business_id, date.today()) if r["id"] == item_id)
+
+
+@router.get("/{business_id}/items")
+def items(business_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """The catalog, most-sold first, with stock and how many days it will last. Amounts in cents."""
+    owner_only(db, user, business_id)
+    return pos.catalog(db, business_id, date.today())
+
+
+@router.post("/{business_id}/items", status_code=201)
+def add_item(business_id: int, body: ItemIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    name = " ".join(body.name.split())
+    if db.query(models.Item).filter(models.Item.business_id == business_id,
+                                    func.lower(models.Item.name) == name.lower()).first():
+        raise HTTPException(status_code=409, detail=f"{name} is already in your items.")
+    it = models.Item(business_id=business_id, name=name, unit=body.unit.strip() or "piece",
+                     price_cents=dollars_to_cents(body.price) if body.price else None, pack_name=body.pack_name,
+                     pack_size=body.pack_size, pack_price_cents=dollars_to_cents(body.pack_price) if body.pack_price else None,
+                     track_stock=False, active=True)
+    db.add(it)
+    db.commit()
+    return _item_row(db, business_id, it.id)
+
+
+@router.patch("/{business_id}/items/{item_id}")
+def edit_item(business_id: int, item_id: int, body: ItemPatch, db: Session = Depends(get_db),
+              user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    it = _own_item(db, business_id, item_id)
+    data = body.model_dump(exclude_unset=True)
+    for money in ("price", "pack_price"):
+        if money in data:
+            v = data.pop(money)
+            setattr(it, f"{money}_cents", dollars_to_cents(v) if v else None)
+    if data.get("name"):
+        data["name"] = " ".join(data["name"].split())
+    for k, v in data.items():
+        setattr(it, k, v)
+    db.commit()
+    return _item_row(db, business_id, it.id)
+
+
+@router.post("/{business_id}/items/{item_id}/count", status_code=201)
+def count_stock(business_id: int, item_id: int, body: CountIn, db: Session = Depends(get_db),
+          user: models.User = Depends(current_user)):
+    """A spot count. Wexlo corrects its stock figure by the difference."""
+    owner_only(db, user, business_id)
+    it = _own_item(db, business_id, item_id)
+    try:
+        pos.count_item(db, user, it, _milli(body.qty), body.date)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return _item_row(db, business_id, it.id)
+
+
+@router.post("/{business_id}/sales", status_code=201)
+def ring_up(business_id: int, body: SaleIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    biz = owner_only(db, user, business_id)
+    customer = _own_customer(db, business_id, body.customer_id) if body.customer_id else None
+    try:
+        sale = pos.record_sale(db, user, biz, body.date, body.method, _pos_lines(body.lines), customer, body.note)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"id": sale.id, "total_cents": int(sale.total_cents), "day": pos.day(db, business_id, body.date)}
+
+
+@router.get("/{business_id}/sales")
+def sales_day(business_id: int, day: date | None = None, db: Session = Depends(get_db),
+              user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    return pos.day(db, business_id, day or date.today())
+
+
+@router.delete("/{business_id}/sales/{sale_id}", status_code=204)
+def void(business_id: int, sale_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    owner_only(db, user, business_id)
+    sale = db.get(models.Sale, sale_id)
+    if not sale or sale.business_id != business_id:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    try:
+        pos.void_sale(db, sale)
+    except ledger.LedgerError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.post("/{business_id}/restocks", status_code=201)
+def restock(business_id: int, body: RestockIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Stock bought. Learns each item's cost per unit and starts tracking its stock."""
+    biz = owner_only(db, user, business_id)
+    try:
+        moves = pos.record_restock(db, user, biz, body.date, body.method, _pos_lines(body.lines), body.supplier,
+                                   body.statement_entry_id)
+    except ledger.LedgerError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    ids = {m.item_id for m in moves}
+    return [r for r in pos.catalog(db, business_id, date.today()) if r["id"] in ids]

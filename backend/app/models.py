@@ -174,6 +174,8 @@ class Business(Base):
     name = Column(String, nullable=False)
     kra_pin = Column(String, nullable=True)
     currency = Column(String, nullable=False, default="KES")
+    # how the shop records sales: close (one count at closing) | quick (tap each sale) | stock (sales + stock)
+    sales_mode = Column(String, nullable=False, server_default="close", default="close")
     created_at = Column(DateTime, server_default=func.now())
 
 
@@ -355,4 +357,78 @@ class Asset(Base):
     description = Column(String, nullable=False)
     value_cents = Column(BigInteger, nullable=False)
     as_of = Column(Date, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Item(Base):
+    """Something the shop sells. Learned as it is used: the last selling price and the latest
+    cost per unit (landed cost for imports) are remembered so nobody types them twice.
+    Stock is not stored here: it is the sum of the item's stock moves."""
+
+    __tablename__ = "items"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    unit = Column(String, nullable=False, default="piece")  # piece | kg | litre | bag | ...
+    price_cents = Column(BigInteger, nullable=True)  # selling price per unit, last used
+    cost_cents = Column(BigInteger, nullable=True)  # cost per unit, latest restock (landed)
+    pack_name = Column(String, nullable=True)  # carton, bale, crate ...
+    pack_size = Column(Integer, nullable=True)  # units in one pack
+    pack_price_cents = Column(BigInteger, nullable=True)  # selling price for a whole pack
+    track_stock = Column(Boolean, nullable=False, default=False)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Sale(Base):
+    """One sale from the POS (or a day's total). Its money is a journal entry; credit sales
+    are tagged with the customer so they land in the debtors book."""
+
+    __tablename__ = "sales"
+    __table_args__ = (CheckConstraint("total_cents > 0", name="ck_sale_positive"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)
+    method = Column(String, nullable=False)  # mpesa | cash | credit | bank
+    total_cents = Column(BigInteger, nullable=False)
+    customer_id = Column(Integer, ForeignKey("counterparties.id"), nullable=True)
+    entry_id = Column(Integer, ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    note = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    lines = relationship("SaleLine", cascade="all, delete-orphan", order_by="SaleLine.id")
+
+
+class SaleLine(Base):
+    __tablename__ = "sale_lines"
+
+    id = Column(Integer, primary_key=True)
+    sale_id = Column(Integer, ForeignKey("sales.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("items.id"), nullable=True)
+    name = Column(String, nullable=False)
+    qty_milli = Column(BigInteger, nullable=False)  # quantity x 1000 (half a kilo = 500)
+    unit_price_cents = Column(BigInteger, nullable=False)
+    total_cents = Column(BigInteger, nullable=False)
+
+
+class StockMove(Base):
+    """Stock in or out of one item: restock (+), sale (-), count correction (+/-), loss (-).
+    The current stock of an item is the sum of its moves."""
+
+    __tablename__ = "stock_moves"
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    kind = Column(String, nullable=False)  # restock | sale | count | loss
+    qty_milli = Column(BigInteger, nullable=False)  # signed, quantity x 1000
+    unit_cost_cents = Column(BigInteger, nullable=True)  # restocks: cost per unit
+    sale_id = Column(Integer, ForeignKey("sales.id", ondelete="CASCADE"), nullable=True)
+    entry_id = Column(Integer, ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    supplier_id = Column(Integer, ForeignKey("counterparties.id"), nullable=True)
+    note = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())

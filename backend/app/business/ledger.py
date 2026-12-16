@@ -156,11 +156,25 @@ def import_statement(db: Session, user: models.User, business: models.Business, 
     db.add(imp)
     db.flush()
     mpesa_id = accts[MPESA].id
+    # M-Pesa sales already rung up on the POS, not yet matched to a statement line
+    pos_open = (db.query(models.JournalEntry)
+                .filter(models.JournalEntry.business_id == business.id, models.JournalEntry.source == "pos",
+                        models.JournalEntry.source_ref.is_(None))
+                .order_by(models.JournalEntry.date, models.JournalEntry.id).all())
     for t in st.transactions:
         ref = f"mpesa:{t.source_ref}"
         if ref in existing:
             imp.duplicate_count += 1
             continue
+        if t.amount_cents > 0:
+            match = next((e for e in pos_open if e.date == t.completed_at.date() and any(
+                ln.account_id == mpesa_id and ln.debit_cents == t.amount_cents for ln in e.lines)), None)
+            if match:  # the POS already has this sale: link it instead of counting it again
+                match.source_ref, match.import_id = ref, imp.id
+                pos_open.remove(match)
+                existing.add(ref)
+                imp.duplicate_count += 1
+                continue
         other = account_for(t, accts, rules)
         amt = abs(t.amount_cents)
         if t.amount_cents > 0:
